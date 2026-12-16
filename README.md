@@ -2,7 +2,7 @@
 
 Pose Aboubi from STRAFTAT in your browser and save a PNG, for thumbnails and profile pictures.
 
-![Two characters in a standoff on the map Adobe](screenshots/editor.webp)
+![The editor with the preset Pig rider](screenshots/editor.webp)
 
 ## Features
 
