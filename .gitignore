@@ -1,0 +1,23 @@
+# from store packs that are not free to share: blood, skies and some smoke
+site/packs.json
+site/blood/
+site/maps/*-sky*.webp
+site/maps/*-small-sky.webp
+site/icons/blood-*.webp
+site/icons/preset-1.webp
+site/models/blood-slice.glb
+site/models/gib-*.glb
+site/tex/gib-*.webp
+site/tex/dustparticles-*.webp
+site/tex/particlecloudwhite-*.webp
+site/tex/particlefirecloud-*.webp
+site/tex/wfx-*.webp
+tools/game/tex/DustParticles.png
+tools/game/tex/ParticleCloudWhite.png
+tools/game/tex/ParticleFirecloud.png
+tools/game/tex/WFX_T_SmokeLoopAlpha.png
+# font without a known license, the page uses the one of the system then
+site/sans.woff2
+# made again by the scripts
+tools/cache/
+__pycache__/

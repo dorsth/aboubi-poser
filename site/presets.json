@@ -1,0 +1,446 @@
+[
+{
+"name": "Standoff",
+"img": "icons/preset-0.webp",
+"s": {
+"men": [
+{
+"suit": "sewer-guy",
+"hat": "hat-sonora-leather",
+"gun": "gun-revolver",
+"at": [
+-1.15,
+0,
+0
+],
+"turn": 90
+},
+{
+"suit": "theo",
+"hat": "hat-jalisco",
+"gun": "gun-webley",
+"at": [
+1.15,
+0,
+0
+],
+"turn": -90
+}
+],
+"cam": {
+"p": [
+0.5,
+1.3,
+5.1
+],
+"t": [
+0,
+1.1,
+0
+],
+"f": 30
+},
+"bg": "#b8a58c"
+}
+},
+{
+"name": "Headshot",
+"img": "icons/preset-1.webp",
+"s": {
+"men": [
+{
+"suit": "vietnam",
+"hat": "hat-red-headband",
+"gun": "gun-ak",
+"shoot": true,
+"at": [
+-1.5,
+0,
+0
+],
+"turn": 90
+},
+{
+"suit": "suit",
+"hat": null,
+"at": [
+1.1,
+0,
+0
+],
+"turn": -90
+}
+],
+"things": [
+{
+"id": "head-medium",
+"p": [
+1.02,
+1.78,
+0
+],
+"q": [
+0,
+0,
+0,
+1
+],
+"f": 4
+}
+],
+"cam": {
+"p": [
+-1.2,
+1.5,
+5.4
+],
+"t": [
+0,
+1.25,
+0
+],
+"f": 30
+},
+"bg": "#191919"
+}
+},
+{
+"name": "Two Mac10s",
+"img": "icons/preset-2.webp",
+"s": {
+"men": [
+{
+"suit": "track-suit",
+"hat": "hat-straftek-shades",
+"gun": "gun-mac10",
+"two": true,
+"shoot": true,
+"pose": "run"
+}
+],
+"cam": {
+"p": [
+1.7,
+1.0,
+3.7
+],
+"t": [
+0.1,
+1.15,
+0
+],
+"f": 30
+},
+"bg": "#8c2f2a"
+}
+},
+{
+"name": "Pig farm",
+"img": "icons/preset-3.webp",
+"s": {
+"men": [
+{
+"suit": "ouvrier",
+"hat": "hat-sonora-straw",
+"smoke": "pipe",
+"gun": "gun-shotgun",
+"at": [
+0.2,
+0,
+0
+],
+"turn": 10
+}
+],
+"things": [
+{
+"id": "pig",
+"p": [
+-1.35,
+0,
+0.2
+],
+"q": [
+0,
+0.95372,
+0,
+-0.30071
+]
+},
+{
+"id": "pig-sniff",
+"p": [
+1.6,
+0,
+0.1
+],
+"q": [
+0,
+0.90631,
+0,
+0.42262
+]
+}
+],
+"cam": {
+"p": [
+0.7,
+1.5,
+5.6
+],
+"t": [
+0.1,
+1.0,
+0
+],
+"f": 30
+},
+"bg": "#7d8b6a"
+}
+},
+{
+"name": "Smoke break",
+"img": "icons/preset-4.webp",
+"s": {
+"men": [
+{
+"suit": "suit",
+"hat": "hat-detective",
+"smoke": "cigar",
+"turn": -10
+}
+],
+"cam": {
+"p": [
+0.75,
+1.75,
+2.1
+],
+"t": [
+0,
+1.72,
+0
+],
+"f": 30
+},
+"bg": "#191919"
+}
+},
+{
+"name": "Sword fight",
+"img": "icons/preset-5.webp",
+"s": {
+"men": [
+{
+"suit": "swiss-guard",
+"hat": "hat-renaissance-cap",
+"gun": "gun-flamberge",
+"at": [
+-0.95,
+0,
+0
+],
+"turn": 80,
+"pose": "stand"
+},
+{
+"suit": "drago",
+"hat": "hat-horrible-tete",
+"gun": "gun-katana",
+"at": [
+0.95,
+0,
+0
+],
+"turn": -80,
+"pose": "crouch"
+}
+],
+"cam": {
+"p": [
+0.5,
+1.5,
+5.6
+],
+"t": [
+0,
+1.3,
+0
+],
+"f": 30
+},
+"bg": "#2f4a6b"
+}
+},
+{
+"name": "Knight",
+"img": "icons/preset-6.webp",
+"s": {
+"men": [
+{
+"suit": "armor",
+"hat": "hat-knight",
+"gun": "gun-godsword"
+}
+],
+"cam": {
+"p": [
+2.2,
+0.8,
+5.2
+],
+"t": [
+0,
+1.45,
+0
+],
+"f": 30
+},
+"bg": "#191919"
+}
+},
+{
+"name": "Squad",
+"img": "icons/preset-7.webp",
+"s": {
+"men": [
+{
+"suit": "jumpsuit",
+"hat": "hat-factory",
+"gun": "gun-aaa12",
+"at": [
+-1.5,
+0,
+-0.3
+],
+"turn": 25
+},
+{
+"suit": "garage",
+"hat": "hat-welder",
+"gun": "gun-minigun",
+"at": [
+-0.5,
+0,
+0.2
+],
+"turn": 10
+},
+{
+"suit": "mbabane",
+"hat": "hat-papakha",
+"gun": "gun-ak",
+"at": [
+0.5,
+0,
+0.2
+],
+"turn": 30
+},
+{
+"suit": "race",
+"hat": "hat-moto-helmet",
+"gun": "gun-rocket-launcher",
+"at": [
+1.5,
+0,
+-0.3
+],
+"turn": 5
+}
+],
+"cam": {
+"p": [
+-1.5,
+1.2,
+5.2
+],
+"t": [
+0,
+1.15,
+0
+],
+"f": 30
+},
+"bg": "#2f4a6b"
+}
+},
+{
+"name": "Finger pistol",
+"img": "icons/preset-8.webp",
+"s": {
+"men": [
+{
+"suit": "costume",
+"hat": "hat-clown",
+"pose": "finger"
+}
+],
+"cam": {
+"p": [
+0.35,
+1.5,
+2.9
+],
+"t": [
+0,
+1.45,
+0
+],
+"f": 30
+},
+"bg": "#8c2f2a"
+}
+},
+{
+"name": "Slide",
+"img": "icons/preset-9.webp",
+"s": {
+"men": [
+{
+"suit": "football",
+"hat": "hat-blue-headband",
+"gun": "gun-sawed-off",
+"shoot": true,
+"pose": "slide",
+"turn": 75,
+"at": [
+0,
+0,
+0
+]
+}
+],
+"things": [
+{
+"id": "barrel-2",
+"p": [
+-1.3,
+0,
+-1
+],
+"q": [
+0,
+0,
+0,
+1
+]
+}
+],
+"cam": {
+"p": [
+1.2,
+0.8,
+3.6
+],
+"t": [
+0.25,
+0.65,
+0
+],
+"f": 30
+},
+"bg": "#7d8b6a"
+}
+}
+]

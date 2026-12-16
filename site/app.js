@@ -1,0 +1,371 @@
+import { Studio, THREE } from "./engine.js";
+import { Ragdoll } from "./ragdoll.js";
+import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+import { TransformControls } from "three/addons/controls/TransformControls.js";
+
+const $ = (id) => document.getElementById(id), el = (tag, o = {}, ...kids) => { const e = Object.assign(document.createElement(tag), o); e.append(...kids); return e; };
+const canvas = $("view"), frame = $("frame"), panel = $("panel"), touch = matchMedia("(pointer: coarse)").matches;
+const S = new Studio(canvas); S.r.setPixelRatio(1);
+
+const SIZES = [["YouTube, 1280 × 720", 1280, 720], ["Full HD, 1920 × 1080", 1920, 1080], ["Square, 1080 × 1080", 1080, 1080], ["Phone, 1080 × 1920", 1080, 1920]];
+// [name, body clip, moment in it, how he stands]
+const POSES = { stand: ["Stand", "idle", 0, "stand"], walk: ["Walk", "walk", 0.2, "stand"], run: ["Run", "run", 0.2, "stand"], jump: ["Jump", "jump", 0.89, "stand"], crouch: ["Crouch", "crouch", 0, "crouch"], sneak: ["Crouch walk", "crouchWalk", 0.2, "crouch"], slide: ["Slide", "slide", 0, "slide"],
+  leanR: ["Lean right", "leanRight", 0, "stand"], leanL: ["Lean left", "leanLeft", 0, "stand"], leanRC: ["Low lean right", "leanRightCrouch", 0, "crouch"], leanLC: ["Low lean left", "leanLeftCrouch", 0, "crouch"], finger: ["Finger pistol", "idle", 0, "stand"] };
+const VIEWS = { Front: [0, 5], Side: [-90, 3], Back: [180, 8], Face: [20, 4, true] };
+const PART = { Hips: "Hips", Torso: "Chest", Neck: "Neck", Head: "Head", Shoulder: "shoulder", Arm: "upper arm", ForeArm: "forearm", Wrist: "hand", Leg: "thigh", Shin: "shin", Foot: "foot" };
+const partName = (b) => b === "weapon" ? "Weapon" : b === "weaponLeft" ? "Left weapon" : b.endsWith(".L") ? "Left " + PART[b.slice(0, -2)] : b.endsWith(".R") ? "Right " + PART[b.slice(0, -2)] : PART[b];
+
+// one character, and the whole picture
+const MAN = { suit: "jumpsuit", hat: null, smoke: null, gun: null, two: false, shoot: false, since: 0.01, fume: true, pose: "stand", aim: 0, parts: {}, guns: {}, limp: null, at: [0, 0, 0], turn: 0 };
+const START = { men: [MAN], who: 0, things: [], cam: { p: [2.75, 1.85, 4.87], t: [0, 1.12, 0], f: 30 }, bg: null, map: null, sky: null, night: false, size: 0 };
+// the maps there are, with a good place to stand and to look from
+const MAPS = { "pigfarm-00": { name: "Pig farm", at: [0, 0.12, 10] }, "adobe-00": { name: "Adobe", at: [11, 2.96, 18] }, "garden-00": { name: "Garden", at: [-3, 0.5, 0.5] }, "lostcity-00": { name: "Lost City", at: [-17, -9.26, -10] }, "autobahn-00": { name: "Autobahn", at: [7.5, 0.03, -17] }, "backrooms-00": { name: "Backrooms", at: [21.5, 0, -6.5] }, "aquatic-00": { name: "Aquatic", at: [7.5, 5.17, 11] }, "westvillage-04": { name: "West Village", at: [-13.5, -1.79, 14.5] } };
+// skies to use without a map, by the map they come from
+const SKIES = { "jf-poolrooms-01": "Blue sky", "lostcity-00": "Cloudy", "westvillage-04": "Sunset", "bazaar-00": "Dark clouds", "pigfarm-00": "Overcast" };
+const copy = (x) => JSON.parse(JSON.stringify(x));
+let s = copy(START), past = [], next = [], tab = "Presets", part = "Outfit", picked = null, moving = false;
+try { const old = JSON.parse(localStorage.poser || "{}"); s = { ...s, ...old }; if (!old.men) { const m = copy(MAN); for (const k in m) if (k in s) { m[k] = s[k]; delete s[k]; } s.men = [m]; } } catch { }
+// the character that is being changed: what is known about him, and his body
+const me = () => s.men[s.who], man = () => S.men[s.who];
+
+const item = (id) => S.data.items.find((i) => i.id === id);
+const orbit = new OrbitControls(S.cam, canvas); orbit.minDistance = 0.5; orbit.maxDistance = 14; orbit.screenSpacePanning = true;
+const gizmo = new TransformControls(S.cam, canvas), over = new THREE.Scene(); over.add(gizmo); gizmo.setMode("rotate"); gizmo.setSpace("local"); gizmo.setSize(touch ? 1.1 : 0.8);
+
+// ---- drawing: only when something changed, or while smoke runs
+let asked = false, last = 0;
+const draw = () => { if (!asked && S.men.length) { asked = true; requestAnimationFrame(paint); } };
+function paint(t) {
+  asked = false; const runs = smokes() || falling.length, dt = Math.min(0.05, (t - last) / 1000); if (runs) S.time += dt; last = t;
+  if (falling.length) { const done = falling.filter((r) => r.step(dt)); if (done.length) { falling = falling.filter((r) => !done.includes(r)); lay(done); keepState(); } }
+  S.draw(); if (picked !== null) S.r.render(over, S.cam); overIt(); if (runs && !document.hidden) draw();
+}
+document.addEventListener("visibilitychange", draw);
+const smokes = () => s.men.some((m) => m.fume && item(m.smoke)?.smoke);
+
+// ---- the state on him
+function light() {
+  if (S.map) return S.light(S.map.light());
+  const lin = (c, k) => new THREE.Color().setRGB(...c, "srgb").multiplyScalar(k).toArray(), n = s.night, a = lin([0.877, 0.717, 0.675], n ? 0.705 : 1), b = lin([0.467, 0.588, 0.706], n ? 0.705 : 1);
+  const amb = n ? [[0, 0, 0.01], [0.27, 0.28, 0.31], [0.6, 0.53, 0.64]] : [[0.35, 0.35, 0.33], [0.25, 0.25, 0.22], [0.15, 0.15, 0.12]];
+  S.light({ yaw: n ? -20 : 0, amb, lights: [[[0, 0.503, 0.864], a], [[0, 0.262, 0.965], a], [[0.481, 0.262, 0.836], b], [[-0.484, 0.262, 0.835], b]] });
+}
+// ragdolls that are moving now. Where they are goes into the state when they lie still, or when something else changes
+let falling = [];
+const lay = (list) => { s.men = s.men.map((m, i) => { const r = list.find((x) => x.man === S.men[i]); return r ? { ...m, limp: r.read() } : m; }); };
+const keepState = () => { localStorage.poser = JSON.stringify(s); };
+function fall(m = man()) {
+  falling = falling.filter((x) => x.man !== m); S.scene.updateMatrixWorld(true); const solid = [];
+  for (const t of S.things) if (!t.blood) t.g.traverse((o) => { if (!o.isMesh) return; const g = o.geometry, p = g.attributes.position, n = g.index ? g.index.count : p.count; for (let i = 0; i < n; i++) solid.push(new THREE.Vector3().fromBufferAttribute(p, g.index ? g.index.getX(i) : i).applyMatrix4(o.matrixWorld)); });
+  if (S.map) solid.push(...S.map.around(m.fig.position, 5));
+  const r = new Ragdoll(S.doll, m, solid, S.map ? (S.map.water?.position.y ?? -1000) - S.map.at.y : 0); falling.push(r); last = performance.now(); draw(); return r;
+}
+function stance(m = me(), b = man()) {
+  const [, base, f, st] = POSES[m.pose], g = item(m.gun);
+  b.pose({ limp: m.limp, base, frame: f, stance: st, pitch: m.aim, arms: m.pose === "finger" ? "finger" : !g ? "armsDown" : g.both ? "gunTwo" : m.two ? "gunDouble" : "gunRight" });
+}
+let turn = 0;
+const seat = (b, m) => { b.fig.position.set(m.at[0], m.at[1] + S.ground(m.at[0], m.at[2]), m.at[2]); b.fig.rotation.set(0, m.turn * Math.PI / 180, 0); };
+// where something stands, as it is kept: its height is the height above the ground
+const spot = (p) => [p.x, p.y - S.ground(p.x, p.z), p.z];
+function dress(m, b) {
+  const g = item(m.gun), two = m.two && g && !g.both, shots = m.shoot && m.pose !== "finger" && !m.limp;
+  b.tweak = Object.fromEntries(Object.entries(m.parts).map(([k, q]) => [k, new THREE.Quaternion(...q)]));
+  b.gunTweak = Object.fromEntries(Object.entries(m.guns).map(([k, v]) => [k, { p: new THREE.Vector3(...v.p), q: new THREE.Quaternion(...v.q) }]));
+  seat(b, m); stance(m, b); b.fx.smokeOn = m.fume; b.fx.since = m.since;
+  return [b.suit(m.suit), b.wear("hat", m.hat), b.wear("smoke", m.smoke), b.wear("weapon", m.gun), b.wear("weaponLeft", two ? m.gun : null), b.fx.smoke(item(m.smoke)), b.fx.shoot("weapon", shots ? g : null, 1), b.fx.shoot("weaponLeft", shots && two ? g : null, 2)];
+}
+let sky = null;
+async function apply() {
+  const now = ++turn; S.people(s.men.length); frame.className = s.bg || s.map || s.sky ? "" : "clear"; S.back = s.bg || null; orbit.maxDistance = s.map ? 60 : 14;
+  $("wait").hidden = false;
+  if (s.map?.id !== S.map?.id) { try { await S.world(s.map?.id, s.map?.at); } catch (e) { if (now === turn) { $("wait").textContent = "The map did not load. Check the connection and reload."; console.error(e); } return; } if (now !== turn) return; }
+  if (s.sky !== sky) { try { await S.sky(s.sky); sky = s.sky; } catch (e) { if (now === turn) { $("wait").textContent = "The sky did not load. Check the connection and reload."; console.error(e); } return; } if (now !== turn) return; }
+  S.map?.place(s.map.at); light();
+  S.map?.g.updateMatrixWorld(true); S.cam.position.set(...free(new THREE.Vector3(...s.cam.t), new THREE.Vector3(...s.cam.p))); orbit.target.set(...s.cam.t); S.cam.fov = s.cam.f; fit(); orbit.update();
+  const jobs = [...s.men.flatMap((m, i) => dress(m, S.men[i])), S.stuff(s.things)];
+  if (picked !== null) pick(pickable(picked) ? picked : null, true);
+  $("undo").disabled = !past.length; $("redo").disabled = !next.length; $("size").value = s.size;
+  keepState(); draw();
+  try { await Promise.all(jobs); if (now === turn) { s.men.forEach((m, i) => stance(m, S.men[i])); $("wait").textContent = "Loading"; $("wait").hidden = true; } }
+  catch (e) { if (now === turn) $("wait").textContent = "Something did not load. Check the connection and reload."; console.error(e); }
+  draw();
+}
+// every change goes through here, so undo knows it
+function set(change, join) {
+  if (falling.length) { const men = s.men; lay(falling); if (change.men) change.men = change.men.map((m) => { const i = men.findIndex((x) => x.limp && m.limp === x.limp); return i < 0 ? m : { ...m, limp: s.men[i].limp }; }); if (change.men && change.men.length !== men.length) falling = []; }
+  const now = copy(s); if (!join || set.join !== join) { past.push(now); if (past.length > 100) past.shift(); } set.join = join; next = [];
+  Object.assign(s, change); return apply();
+}
+// the same for what belongs to the character or the thing that is being changed
+const setMe = (change, join) => set({ men: s.men.map((m, i) => i === s.who ? { ...m, ...change } : m) }, join);
+const setThing = (i, change, join) => set({ things: s.things.map((t, k) => k === i ? { ...t, ...change } : t) }, join);
+function step(from, to) { if (!from.length) return; lay(falling); falling = []; to.push(copy(s)); s = from.pop(); set.join = null; apply(); show(); }
+const undo = () => step(past, next), redo = () => step(next, past);
+
+// ---- size of the picture on the page
+function fit() {
+  const [, w, h] = SIZES[s.size], b = $("stage"), c = getComputedStyle(b), W = b.clientWidth - parseFloat(c.paddingLeft) - parseFloat(c.paddingRight), H = b.clientHeight - parseFloat(c.paddingTop) - parseFloat(c.paddingBottom);
+  const k = Math.min(W / w, H / h), d = Math.min(devicePixelRatio, 2), x = Math.max(1, Math.round(w * k)), y = Math.max(1, Math.round(h * k));
+  canvas.style.width = x + "px"; canvas.style.height = y + "px"; S.size(Math.round(x * d), Math.round(y * d));
+}
+new ResizeObserver(() => { if (S.men.length) { fit(); S.draw(); draw(); } }).observe($("stage"));
+
+async function save() {
+  const [, w, h] = SIZES[s.size]; S.size(w, h); S.draw();
+  const blob = await new Promise((r) => canvas.toBlob(r, "image/png")); fit(); draw();
+  const a = el("a", { href: URL.createObjectURL(blob), download: "aboubi.png" }); a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+}
+
+// ---- moving parts by hand
+// what can be picked: a body part, "weapon", "weaponLeft", "man" for all of him, or the number of a prop or blood
+const pickable = (n) => typeof n === "number" ? n < s.things.length : me().limp && n !== "man" ? false : n === "weapon" ? me().gun && me().pose !== "finger" : n === "weaponLeft" ? me().two && me().gun && !item(me().gun).both && me().pose !== "finger" : true;
+const target = (n) => typeof n === "number" ? S.things[n].g : n === "man" ? man().fig : n === "weapon" ? man().hold : n === "weaponLeft" ? man().hold2 : man().bones[n];
+const movable = (n) => typeof n === "number" || /^weapon|^man/.test(n);
+function pick(n, quiet) {
+  picked = n; if (n === null) gizmo.detach(); else { gizmo.setMode(moving && movable(n) ? "translate" : "rotate"); gizmo.setSpace(typeof n === "number" || n === "man" ? "world" : "local"); gizmo.showX = gizmo.showZ = n !== "man" || moving; gizmo.attach(target(n)); }
+  hint(); if (!quiet) { if (tab === "Pose" || tab === "Add") show(true); draw(); }
+}
+// everything that can be picked can be taken away, except a body part and the last character
+const removable = (n) => typeof n === "number" || n === "man" && s.men.length > 1 || /^weapon/.test(n);
+function remove(n, who = s.who) {
+  pick(null, true);
+  if (typeof n === "number") set({ things: s.things.filter((_, i) => i !== n) }); else if (n === "man") set({ men: s.men.filter((_, i) => i !== who), who: who < s.who ? s.who - 1 : who === s.who ? 0 : s.who }); else setMe(n === "weapon" ? { gun: null } : { two: false });
+  show(true); draw();
+}
+$("remove").onclick = () => remove(picked);
+// the button stands above what is picked
+function overIt() {
+  const b = $("remove"); if (b.hidden = picked === null || gizmo.dragging || !removable(picked)) return;
+  const o = target(picked), p = o.getWorldPosition(new THREE.Vector3()), box = picked === "man" || !o.isObject3D ? null : new THREE.Box3().setFromObject(o); p.y = picked === "man" ? p.y + 2 : box.isEmpty() ? p.y : box.max.y; p.project(S.cam);
+  const c = canvas.getBoundingClientRect(), f = frame.parentElement.getBoundingClientRect(), w = b.offsetWidth / 2 + 8, hold = (x, a, z) => Math.min(z, Math.max(a, x));
+  b.style.left = hold(c.left + (p.x + 1) / 2 * c.width, c.left + w, c.right - w) - f.left + "px"; b.style.top = hold(c.top + (1 - p.y) / 2 * c.height - 50, c.top + 8, c.bottom - 50) - f.top + "px";
+}
+gizmo.addEventListener("change", draw);
+gizmo.addEventListener("dragging-changed", (e) => { orbit.enabled = !e.value; if (!e.value) set.join = null; });
+gizmo.addEventListener("objectChange", () => {
+  const o = target(picked);
+  if (typeof picked === "number") setThing(picked, { p: spot(o.position), q: o.quaternion.toArray() }, "drag");
+  else if (picked === "man") { const f = new THREE.Vector3(0, 0, 1).applyQuaternion(o.quaternion); setMe({ at: spot(o.position), turn: Math.atan2(f.x, f.z) * 180 / Math.PI }, "drag"); }
+  else if (/^weapon/.test(picked)) { const q = o.userData.q.clone().invert().multiply(o.quaternion); setMe({ guns: { ...me().guns, [picked]: { p: o.position.clone().sub(o.userData.p).toArray(), q: q.toArray() } } }, "drag"); }
+  else setMe({ parts: { ...me().parts, [picked]: man().plain[picked].clone().invert().multiply(o.quaternion).toArray() } }, "drag");
+});
+const ray = new THREE.Raycaster();
+// what is under the pointer: which character and part, or which prop
+function partAt(e) {
+  const b = canvas.getBoundingClientRect(); ray.setFromCamera(new THREE.Vector2((e.clientX - b.left) / b.width * 2 - 1, 1 - (e.clientY - b.top) / b.height * 2), S.cam);
+  S.scene.updateMatrixWorld(true); for (const m of S.men) for (const x of [...m.bodyMesh.suit, ...m.bodyMesh.skin]) x.boundingSphere = null;
+  const h = ray.intersectObjects([...S.men.map((m) => m.fig), ...S.things.filter((t) => !t.blood).map((t) => t.g)], true).filter((x) => { for (let o = x.object; o; o = o.parent) if (!o.visible) return false; return true; })[0]; if (!h) return null;
+  const up = []; for (let o = h.object; o; o = o.parent) up.push(o); const thing = S.things.findIndex((t) => up.includes(t.g)); if (thing >= 0) return { thing };
+  const who = S.men.findIndex((m) => up.includes(m.fig)), m = S.men[who], [A, B, C] = [h.face.a, h.face.b, h.face.c].map((i) => h.object.getVertexPosition(i, new THREE.Vector3()).applyMatrix4(h.object.matrixWorld)), n = B.sub(A).cross(C.sub(A)).normalize(), hit = { who, at: h.point, n };
+  if (up.includes(m.hold)) return { ...hit, part: "weapon" }; if (up.includes(m.hold2)) return { ...hit, part: "weaponLeft" }; if (up.includes(m.hat) || up.includes(m.smoke)) return { ...hit, part: "Head" };
+  const a = h.object.geometry.attributes, i = h.face.a; let best = 0; for (let k = 1; k < 4; k++) if (a.skinWeight.getComponent(i, k) > a.skinWeight.getComponent(i, best)) best = k;
+  const bone = h.object.skeleton.bones[a.skinIndex.getComponent(i, best)], name = Object.keys(m.bones).find((k) => m.bones[k] === bone);
+  return { ...hit, part: /^(Ring|Index|Thumb|Pinkie|Middle)/.test(name) ? "Wrist" + name.slice(-2) : name };
+}
+// blood has no shape to hit, so a click close to its middle picks it
+const stain = (e) => { const b = canvas.getBoundingClientRect(); return tab !== "Add" ? -1 : s.things.findIndex((t, i) => { if (!blood(t.id)) return false; const p = S.things[i].g.getWorldPosition(new THREE.Vector3()).project(S.cam); return Math.hypot((p.x + 1) / 2 * b.width + b.left - e.clientX, (1 - p.y) / 2 * b.height + b.top - e.clientY) < 24; }); };
+// on a map: the next click is the place to stand
+let going = false;
+const groundAt = (e) => { aim(e.clientX, e.clientY); return ray.intersectObjects(S.map.walls)[0]?.point; };
+// a ragdoll is pulled along by the part that is held
+let held = null;
+const pulled = (e) => { const b = canvas.getBoundingClientRect(); ray.setFromCamera(new THREE.Vector2((e.clientX - b.left) / b.width * 2 - 1, 1 - (e.clientY - b.top) / b.height * 2), S.cam); const p = ray.ray.intersectPlane(held.plane, new THREE.Vector3()); if (p) { p.y = Math.max(p.y, S.ground(p.x, p.z, p.y + 1) + 0.02); held.r.hand.to.copy(p); } };
+frame.addEventListener("pointerdown", (e) => {
+  if (held || e.button || tab === "Add" || tab === "Scene" || !s.men.some((m) => m.limp)) return; const h = partAt(e); if (!h || h.thing >= 0 || !s.men[h.who].limp) return; e.stopPropagation(); pick(null);
+  if (h.who !== s.who) { set({ who: h.who }); show(true); } else set({}); const m = S.men[h.who], r = falling.find((x) => x.man === m) || fall(m); r.grab(h.part, h.at); r.time = 0;
+  held = { r, id: e.pointerId, plane: new THREE.Plane().setFromNormalAndCoplanarPoint(S.cam.getWorldDirection(new THREE.Vector3()), h.at) }; try { frame.setPointerCapture(e.pointerId); } catch { }
+}, true);
+frame.addEventListener("pointermove", (e) => { if (held?.id === e.pointerId) pulled(e); });
+for (const n of ["pointerup", "pointercancel"]) frame.addEventListener(n, (e) => { if (held?.id !== e.pointerId) return; const r = held.r; r.hand = null; held = null; if (still) { falling = falling.filter((x) => x !== r); lay([r]); keepState(); } });
+// in Add and Scene a character or prop is dragged over the ground. The ray goes past the pointer, to where its feet were when it was taken
+let carried = null;
+const aim = (x, y) => { const b = canvas.getBoundingClientRect(); ray.setFromCamera(new THREE.Vector2((x - b.left) / b.width * 2 - 1, 1 - (y - b.top) / b.height * 2), S.cam); };
+frame.addEventListener("pointerdown", (e) => {
+  if (held || carried || going || e.button || !["Add", "Scene"].includes(tab) || (typeof picked === "number" && blood(s.things[picked].id))) return;
+  if (picked !== null) { gizmo.pointerHover(gizmo._getPointer(e)); if (gizmo.axis) return; }
+  const h = partAt(e); if (!h) return; const o = h.thing >= 0 ? S.things[h.thing].g : S.men[h.who].fig, b = canvas.getBoundingClientRect(), f = o.position.clone().project(S.cam);
+  e.stopPropagation(); carried = { h, id: e.pointerId, x: e.clientX, y: e.clientY, dx: b.left + (f.x + 1) / 2 * b.width - e.clientX, dy: b.top + (1 - f.y) / 2 * b.height - e.clientY, feet: o.position.y, up: h.thing >= 0 ? s.things[h.thing].p[1] : 0 }; try { frame.setPointerCapture(e.pointerId); } catch { }
+}, true);
+frame.addEventListener("pointermove", (e) => {
+  const c = carried; if (c?.id !== e.pointerId) return; if (!c.on) { if (Math.hypot(e.clientX - c.x, e.clientY - c.y) < 5) return; c.on = true; pick(null); if (c.h.who >= 0 && c.h.who !== s.who) set({ who: c.h.who }); set.join = null; }
+  aim(e.clientX + c.dx, e.clientY + c.dy); const p = S.map ? ray.intersectObjects(S.map.walls).find((x) => x.face.normal.y > 0.5)?.point : ray.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), -c.feet), new THREE.Vector3()); if (!p || p.distanceTo(S.cam.position) > 80) return;
+  const at = spot(p); if (!S.map) at[1] = c.feet; else at[1] += c.up; if (c.h.thing >= 0) setThing(c.h.thing, { p: at }, "carry"); else setMe({ at }, "carry");
+});
+for (const n of ["pointerup", "pointercancel"]) frame.addEventListener(n, (e) => {
+  const c = carried; if (c?.id !== e.pointerId) return; carried = null; set.join = null;
+  if (!c.on) { const red = stain(e); if (red >= 0) { moving = true; return pick(red); } if (c.h.who >= 0 && c.h.who !== s.who) set({ who: c.h.who }); tab = "Add"; moving = true; pick(c.h.thing >= 0 ? c.h.thing : "man"); } else if (c.h.who >= 0 && me().limp && !still) fall(); else show(true);
+});
+let down = null;
+canvas.addEventListener("pointerdown", (e) => { down = gizmo.axis ? null : [e.clientX, e.clientY]; });
+canvas.addEventListener("pointerup", (e) => {
+  if (!down || Math.hypot(e.clientX - down[0], e.clientY - down[1]) > 5) return; down = null;
+  if (going) { going = false; hint(); const p = groundAt(e); if (p) set({ map: { ...s.map, at: p.add(S.map.at).toArray() } }); show(true); return; }
+  const h = partAt(e), t = s.things[picked];
+  if (!h) { const red = stain(e); moving ||= red >= 0; return pick(red >= 0 ? red : null); }
+  if (h.thing >= 0) { if (tab !== "Add") { tab = "Add"; } moving = true; return pick(h.thing); }
+  // blood comes out where he is hit, away from the body. A headshot goes every way, so that one is not turned
+  if (tab === "Add" && t && blood(t.id)) { setThing(picked, { p: spot(h.at), q: blood(t.id).head ? [0, 0, 0, 1] : facing(h.n) }); return; }
+  const other = h.who !== s.who; if (other) { pick(null); set({ who: h.who }); }
+  if (other && tab !== "Pose") show(); else { if (tab !== "Pose") { tab = "Pose"; show(); } pick(h.part); }
+});
+const blood = (id) => S.data.blood.find((b) => b.id === id), facing = (n) => new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().lookAt(n, new THREE.Vector3(), new THREE.Vector3(0, 1, 0))).toArray();
+orbit.addEventListener("change", draw);
+orbit.addEventListener("end", () => { const p = S.cam.position.toArray(), t = orbit.target.toArray(); if (p.some((x, i) => Math.abs(x - s.cam.p[i]) > 1e-4) || t.some((x, i) => Math.abs(x - s.cam.t[i]) > 1e-4)) set({ cam: { ...s.cam, p, t } }, "orbit"); });
+const nameOf = (n) => typeof n === "number" ? (blood(s.things[n].id) || S.data.props.find((p) => p.id === s.things[n].id)).name : n === "man" ? "Character " + (s.who + 1) : partName(n);
+const hint = () => { $("hint").textContent = going ? `${touch ? "Tap" : "Click"} where to stand` : picked === null && s.men.some((m) => m.limp) && tab !== "Add" ? "Drag him by any part" : picked !== null ? typeof picked === "number" && blood(s.things[picked].id) ? `${touch ? "Tap" : "Click"} where he is hit, or drag the ${moving ? "arrows" : "rings"}` : `Drag ${gizmo.mode === "translate" ? "the arrows to move" : "the rings to turn"} the ${nameOf(picked).toLowerCase()}` : ["Add", "Scene"].includes(tab) ? "Drag a character to move it" : touch ? "Tap a body part to turn it. Pinch to zoom" : "Click a body part to turn it. Drag to turn the camera, scroll to zoom, right drag to move"; };
+
+// ---- the panel
+const TABS = {
+  Presets: presets,
+  Character: () => [el("div", { className: "row parts" }, ...Object.keys(WEAR).map((n) => el("button", { className: part === n ? "on" : "", onclick: () => { part = n; show(); } }, n))), ...WEAR[part]()],
+  Weapon: () => { const g = item(me().gun); return cards(S.data.items.filter((i) => i.kind === "weapon"), "gun", true, [...(g?.shot ? [toggle("Shoot", "shoot"), ...(me().shoot ? [slide("Time after the shot", 0, 0.15, me().since, (v, n) => setMe({ since: v }, n), 0.005)] : [])] : []), ...(g && !g.both ? [toggle("Dual wield", "two")] : [])]); },
+  Pose: poses, Add: add, Scene: () => [...camera(), ...background()],
+};
+const WEAR = {
+  Outfit: () => cards(S.data.suits, "suit", false),
+  Hat: () => cards(S.data.items.filter((i) => i.kind === "hat"), "hat", true),
+  Mouth: () => cards(S.data.items.filter((i) => i.kind === "smoke"), "smoke", true, item(me().smoke)?.smoke ? [toggle("Smoke", "fume")] : []),
+};
+const toggle = (name, key) => { const i = el("input", { type: "checkbox", checked: me()[key] }); i.onchange = () => { setMe({ [key]: i.checked }); if (key === "shoot") show(true); }; return el("label", { className: "switch" }, name, i); };
+const slide = (name, min, max, value, done, stepBy = 1) => { const i = el("input", { type: "range", min, max, step: stepBy, value }); i.oninput = () => done(+i.value, name); i.onchange = () => { set.join = null; }; return el("label", { className: "slide" }, name, i); };
+function cards(list, key, none, switches = []) {
+  const grid = el("div", { className: "cards" }), all = none ? [{ id: null, name: "None" }, ...list] : list;
+  for (const i of all) {
+    const b = el("button", { className: me()[key] === i.id ? "on" : "" }, i.icon ? el("img", { src: "icons/" + i.icon, alt: "" }) : el("i", {}, "-"), i.name);
+    b.onclick = () => { const was = item(me()[key]); setMe({ [key]: i.id }); for (const c of grid.children) c.classList.toggle("on", c === b); if (key === "gun" || key === "smoke") { const n = item(i.id); if (!was !== !n || was?.both !== n?.both || !was?.shot !== !n?.shot || !was?.smoke !== !n?.smoke) show(true); } };
+    b.dataset.n = i.name.toLowerCase(); grid.append(b);
+  }
+  if (list.length < 12) return [...switches, grid];
+  const q = el("input", { className: "search", type: "search", placeholder: "Search" }); q.oninput = () => { for (const c of grid.children) c.hidden = !c.dataset.n.includes(q.value.trim().toLowerCase()); };
+  return [el("div", { className: "top" }, ...switches, q), grid];
+}
+// presets: whole pictures. The ready ones come with the page, the saved ones stay in this browser
+let mine = [], own = null, gone = null; try { mine = JSON.parse(localStorage.presets || "[]"); } catch { }
+const keep = () => { try { localStorage.presets = JSON.stringify(mine); } catch { alert("This browser has no room left for presets. Remove one first."); } };
+function presets() {
+  const now = () => { const { size, ...rest } = copy(s); return { s: rest, img: picture() }; }, use = (p) => { pick(null); set({ ...copy(START), ...copy(p), men: p.men.map((m) => ({ ...copy(MAN), ...copy(m) })), who: 0, size: s.size }); };
+  const add = () => { let n = 1; while (mine.some((p) => p.name === "Preset " + n)) n++; mine.unshift({ name: "Preset " + n, ...now() }); own = mine[0]; gone = null; keep(); show(); };
+  const out = [el("button", { className: "main", onclick: add }, "Save as preset")];
+  if (gone) out.push(el("div", { className: "part" }, el("p", {}, gone[0].name + " is removed"), el("button", { onclick: () => { mine.splice(gone[1], 0, gone[0]); gone = null; keep(); show(); } }, "Put back")));
+  if (own) {
+    const p = own, name = el("input", { className: "search", value: p.name, maxLength: 40, ariaLabel: "Name of the preset" }); name.oninput = () => { p.name = name.value.trim() || "Preset"; keep(); const b = panel.querySelector(".wide .on"); if (b) b.lastChild.textContent = p.name; };
+    out.push(el("div", { className: "part" }, name, el("div", { className: "row" }, el("button", { onclick: () => { gone = [p, mine.indexOf(p)]; mine.splice(gone[1], 1); own = null; keep(); show(); } }, "Remove"))));
+  }
+  const grid = (list, done) => el("div", { className: "cards wide" }, ...list.map((p) => el("button", { className: p === own ? "on" : "", onclick: () => { use(p.s); own = done(p); gone = null; show(true); } }, el("img", { src: p.img, alt: "" }), p.name)));
+  if (mine.length) out.push(el("h2", {}, "Yours"), grid(mine, (p) => p));
+  out.push(el("h2", {}, "Ready made"), grid(S.ready, () => null)); return out;
+}
+// a small copy of the picture as it is now
+function picture() {
+  const [, w, h] = SIZES[s.size], k = Math.min(288 / w, 162 / h), x = Math.round(w * k), y = Math.round(h * k), c = el("canvas", { width: 288, height: 162 });
+  S.size(x, y); S.draw(); c.getContext("2d").drawImage(canvas, (288 - x) / 2, (162 - y) / 2); fit(); draw(); return c.toDataURL("image/webp", 0.85);
+}
+// what is picked, with what can be done to it
+function box(...more) {
+  const row = el("div", { className: "row" }); if (movable(picked)) for (const [n, m] of [["Move", true], ["Turn", false]]) row.append(el("button", { className: moving === m ? "on" : "", onclick: () => { moving = m; pick(picked); } }, n));
+  row.append(...more, el("button", { onclick: () => pick(null) }, "Done")); return el("div", { className: "part" }, el("p", {}, nameOf(picked)), row);
+}
+function add() {
+  const out = [], t = typeof picked === "number" ? s.things[picked] : null;
+  if (t) {
+    out.push(box()); if (blood(t.id)) out.push(slide("Time after the hit", 0, 11, t.f, (v, n) => setThing(picked, { f: v }, n)));
+  } else if (picked === "man") out.push(box());
+  const chip = (name, on, go, cross) => el("span", { className: "chip" + (on ? " on" : "") }, el("button", { onclick: () => { moving = true; go(); } }, name), ...(cross ? [el("button", { title: "Remove", ariaLabel: "Remove " + name, onclick: cross }, "×")] : []));
+  out.push(el("h2", {}, "In the picture"), el("div", { className: "row" },
+    ...s.men.map((_, i) => chip("Character " + (i + 1), picked === "man" && i === s.who, () => { set({ who: i }); pick("man"); }, s.men.length > 1 && (() => remove("man", i)))),
+    ...s.things.map((_, i) => chip(nameOf(i), picked === i, () => pick(i), () => remove(i))),
+    el("button", { disabled: s.men.length > 7, onclick: newMan }, "Add character")));
+  const put = (list, grid) => { for (const i of list) { const b = el("button", {}, i.icon ? el("img", { src: "icons/" + i.icon, alt: "" }) : el("canvas", { width: 144, height: 144 }), i.name); b.dataset.id = i.id; b.onclick = () => newThing(i); grid.append(b); } return grid; };
+  const props = put(S.data.props, el("div", { className: "cards" })); requestAnimationFrame(() => propThumbs(props));
+  out.push(el("h2", {}, "Props"), props); if (S.packs) out.push(el("h2", {}, "Blood, hit by"), put(S.data.blood, el("div", { className: "cards" }))); return out;
+}
+// a new one stands next to the others, and the camera steps back to show everybody
+function newMan() {
+  const xs = s.men.map((m) => m.at[0]), right = Math.max(...xs), left = Math.min(...xs), x = right <= -left ? right + 1.2 : left - 1.2;
+  set({ men: [...s.men, { ...copy(MAN), at: [x, 0, 0] }], who: s.men.length }); moving = true; pick("man"); all();
+}
+async function newThing(i) {
+  const at = man().fig, red = blood(i.id), p = new THREE.Vector3(...(red ? red.head ? [0, 1.75, 0.1] : [0, 1.35, 0.17] : [-1.1, 0, 0.3])).applyAxisAngle(new THREE.Vector3(0, 1, 0), at.rotation.y).add(at.position), q = red?.head ? [0, 0, 0, 1] : at.quaternion.clone().multiply(away(i.id)).toArray();
+  if (!red) { const b = new THREE.Box3().setFromObject(await S.model(i.id)); p.y -= b.min.y; while (s.things.some((t) => Math.hypot(t.p[0] - p.x, t.p[2] - p.z) < 0.3)) p.x -= 1; }
+  set({ things: [...s.things, { id: i.id, p: red ? spot(p) : [p.x, p.y - at.position.y, p.z], q, ...(red ? { f: 4 } : {}) }] }); moving = true; pick(s.things.length - 1);
+}
+// the game's pig looks the other way than he does
+const away = (id) => new THREE.Quaternion(0, id.startsWith("pig") ? 1 : 0, 0, id.startsWith("pig") ? 0 : 1);
+let drawn = null;
+async function propThumbs(grid) {
+  drawn ||= (async () => { const out = {}; for (const i of S.data.props) out[i.id] = await S.model(i.id); return out; })(); const m = await drawn; if (!grid.isConnected) return;
+  const shown = [...S.men.map((x) => x.fig), ...S.things.map((x) => x.g)].filter((x) => x.visible), k = small(); for (const x of shown) x.visible = false;
+  for (const b of grid.children) { const o = m[b.dataset.id], B = new THREE.Box3().setFromObject(o), c = B.getCenter(new THREE.Vector3()), d = B.getSize(new THREE.Vector3()).length() * 0.42 / Math.tan(S.cam.fov * Math.PI / 360), z = b.dataset.id.startsWith("pig") ? -1 : 1; S.cam.position.set(c.x + z * d * 0.62, c.y + d * 0.28, c.z + z * d * 0.73); S.cam.lookAt(c); S.scene.add(o); S.draw(); S.scene.remove(o); b.querySelector("canvas").getContext("2d").drawImage(canvas, 0, 0); }
+  for (const x of shown) x.visible = true; k();
+}
+// the page's canvas draws a few small pictures; what it gives back puts everything as it was
+function small() {
+  const t = [S.cam.position.clone(), S.cam.quaternion.clone(), S.cam.fov, S.back], on = S.fxScene.visible, m = S.map, o = S.over; S.stand(null); S.hang(null); light(); S.back = null; S.fxScene.visible = false; S.size(144, 144); S.cam.fov = 26; S.cam.updateProjectionMatrix();
+  return () => { S.stand(m); S.hang(o); light(); S.fxScene.visible = on; S.back = t[3]; S.cam.position.copy(t[0]); S.cam.quaternion.copy(t[1]); S.cam.fov = t[2]; fit(); draw(); };
+}
+function poses() {
+  const out = [];
+  if (typeof picked === "string" && picked !== "man") {
+    const k = /^weapon/.test(picked) ? "guns" : "parts";
+    out.push(box(el("button", { onclick: () => { const v = { ...me()[k] }; delete v[picked]; setMe({ [k]: v }); show(true); } }, "Put back")));
+  }
+  const grid = el("div", { className: "cards" });
+  for (const [id, p] of Object.entries(POSES)) { const c = el("canvas", { width: 144, height: 144 }), b = el("button", { className: me().pose === id && !me().limp ? "on" : "" }, c, p[0]); b.onclick = () => { const was = me().limp; falling = falling.filter((x) => x.man !== man()); setMe({ pose: id, parts: {}, guns: {}, limp: null }); if (was) return show(true); for (const x of grid.children) x.classList.toggle("on", x === b); }; b.dataset.id = id; grid.append(b); }
+  const doll = el("input", { type: "checkbox", checked: !!me().limp }); doll.onchange = () => { pick(null); if (doll.checked) { const r = new Ragdoll(S.doll, man()); r.show(); setMe({ limp: r.read(), parts: {}, guns: {} }); if (!still) fall(); } else { falling = falling.filter((x) => x.man !== man()); setMe({ limp: null }); } show(true); };
+  out.push(el("label", { className: "switch" }, "Ragdoll", doll));
+  if (me().limp) { const hold = el("input", { type: "checkbox", checked: still }); hold.onchange = () => { still = hold.checked; if (still) { lay(falling); falling = []; keepState(); } else fall(); }; out.push(el("label", { className: "switch" }, "Stay in the air", hold)); }
+  else out.push(slide("Aim up and down", -80, 80, me().aim, (v, n) => setMe({ aim: v }, n))); out.push(grid);
+  requestAnimationFrame(() => thumbs(grid)); return out;
+}
+// whether a ragdoll hangs where it was let go
+let still = false;
+// small pictures of each pose with what he wears now
+function thumbs(grid) {
+  if (!grid.isConnected) return; const b = man(), m = me(), t = [b.tweak, b.gunTweak], others = [...S.men.filter((x) => x !== b).map((x) => x.fig), ...S.things.map((x) => x.g)]; b.tweak = {}; b.gunTweak = {}; for (const x of others) x.visible = false;
+  const back = small(); b.fig.position.set(0, 0, 0); b.fig.rotation.set(0, 0, 0); S.cam.position.set(2.8, 1.6, 4.4); S.cam.lookAt(0, 1.05, 0);
+  for (const c of grid.children) { stance({ ...m, limp: null, pose: c.dataset.id }); S.draw(); c.querySelector("canvas").getContext("2d").drawImage(canvas, 0, 0); }
+  [b.tweak, b.gunTweak] = t; for (const x of others) x.visible = true; back(); seat(b, m); stance();
+}
+// on a map the camera stops at a wall
+const free = (t, p) => { if (!S.map) return p.toArray(); const way = p.clone().sub(t), far = way.length(); ray.set(t, way.normalize()); const h = ray.intersectObjects(S.map.walls)[0]; return h && h.distance < far ? t.clone().addScaledVector(way, Math.max(0.5, h.distance - 0.3)).toArray() : p.toArray(); };
+function camera() {
+  const look = (yaw, up, close) => { const a = yaw * Math.PI / 180, b = up * Math.PI / 180, top = height(), low = man().fig.position.y, t = close ? head() : new THREE.Vector3(me().at[0], (low + top) / 2, me().at[2]), d = (close ? 0.62 : (top - low) / 2 + 0.25) / Math.min(1, SIZES[s.size][1] / SIZES[s.size][2] * 1.25) / Math.tan(s.cam.f * Math.PI / 360); set({ cam: { ...s.cam, t: t.toArray(), p: free(t, new THREE.Vector3(t.x + Math.sin(a) * Math.cos(b) * d, t.y + Math.sin(b) * d, t.z + Math.cos(a) * Math.cos(b) * d)) } }); };
+  return [el("h2", {}, "Camera"), el("div", { className: "row" }, ...Object.entries(VIEWS).map(([n, v]) => el("button", { onclick: () => look(...v) }, n)), ...(s.men.length + s.things.length > 1 ? [el("button", { onclick: all }, "Everything")] : []))];
+}
+// the camera keeps its side and steps back until all of it fits
+function all() {
+  S.scene.updateMatrixWorld(true); const b = new THREE.Box3(); for (const { fig: { position: p } } of S.men) { b.expandByPoint(new THREE.Vector3(p.x - 0.6, p.y, p.z - 0.6)); b.expandByPoint(new THREE.Vector3(p.x + 0.6, p.y + 2.2, p.z + 0.6)); } for (const t of S.things) if (!t.blood) b.expandByObject(t.g);
+  const c = b.getCenter(new THREE.Vector3()), n = b.getSize(new THREE.Vector3()), k = SIZES[s.size][1] / SIZES[s.size][2], d = Math.max(n.y, Math.hypot(n.x, n.z) / k) / 2 / Math.tan(s.cam.f * Math.PI / 360) * 1.1, v = S.cam.position.clone().sub(orbit.target).normalize().multiplyScalar(d).add(c); set({ cam: { ...s.cam, t: c.toArray(), p: free(c, v) } });
+}
+const head = () => { man().fig.updateMatrixWorld(true); return man().bones.Head.getWorldPosition(new THREE.Vector3()).add(new THREE.Vector3(0, 0.16, 0)); };
+// how high he reaches, hat included
+const height = () => { const b = new THREE.Box3().setFromObject(man().hat); return Math.max(head().y + 0.25, b.isEmpty() ? 0 : b.max.y); };
+function background() {
+  const row = (list, is, done) => el("div", { className: "row" }, ...list.map(([n, v]) => el("button", { className: is === v ? "on" : "", onclick: () => { done(v); show(true); } }, n)));
+  const own = el("input", { type: "color", value: s.bg || "#7d8b6a", ariaLabel: "Color of the background" }); own.oninput = () => set({ bg: own.value }, "own color"); own.onchange = () => show(true);
+  const put = (change) => { going = false; set({ bg: null, map: null, sky: null, ...change }); show(true); };
+  const back = row([["See-through", null], ["Color", own.value]], s.map || s.sky ? "" : s.bg, (v) => put({ bg: v })); if (s.bg) back.append(own);
+  const cards = (list, is, end, go) => el("div", { className: "cards wide" }, ...list.map(([id, name]) => el("button", { className: is === id ? "on" : "", onclick: () => go(id) }, el("img", { src: `maps/${id}-small${end}.webp`, alt: "", loading: "lazy" }), name)));
+  const out = [el("h2", {}, "Background"), back];
+  if (s.map) out.push(el("div", { className: "row" }, el("button", { className: going ? "on" : "", onclick: () => { going = !going; pick(null); show(true); } }, "Stand somewhere else")));
+  else out.push(el("h2", {}, "Light"), row([["Day", false], ["Night", true]], s.night, (v) => set({ night: v })));
+  out.push(el("h2", {}, "Maps"), cards(Object.entries(MAPS).map(([id, m]) => [id, m.name]), s.map?.id, "", (id) => put({ map: { id, at: MAPS[id].at } })));
+  if (S.packs) out.push(el("h2", {}, "Skies"), cards(Object.entries(SKIES), s.sky, "-sky", (id) => put({ sky: id })));
+  return out;
+}
+function show(keep) {
+  hint();  for (const b of $("tabs").children) b.classList.toggle("on", b.textContent === tab); const y = keep ? panel.scrollTop : 0;
+  const many = s.men.length > 1 && ["Character", "Weapon", "Pose"].includes(tab) ? [el("div", { className: "row who" }, ...s.men.map((_, i) => el("button", { className: i === s.who ? "on" : "", ariaLabel: "Character " + (i + 1), onclick: () => { pick(null); set({ who: i }); show(); } }, "" + (i + 1))))] : [];
+  panel.replaceChildren(...many, ...TABS[tab]()); panel.scrollTop = y; const on = panel.querySelector(".cards .on"); if (!keep && on && on.getBoundingClientRect().bottom > panel.getBoundingClientRect().bottom) on.scrollIntoView({ block: "center" });
+}
+for (const t of Object.keys(TABS)) $("tabs").append(el("button", { onclick: () => { tab = t; going = false; own = null; gone = null; if (picked !== null) pick(null); show(); } }, t));
+SIZES.forEach(([n], i) => $("size").append(el("option", { value: i }, n)));
+$("size").onchange = (e) => set({ size: +e.target.value }); $("png").onclick = save; $("undo").onclick = undo; $("redo").onclick = redo;
+addEventListener("keydown", (e) => {
+  if (e.key === "Escape") pick(null); if (["Delete", "Backspace"].includes(e.key) && !/^(search|text)$/.test(e.target.type) && picked !== null && removable(picked)) { e.preventDefault(); remove(picked); } if (!(e.ctrlKey || e.metaKey) || e.target.type === "search") return; const k = e.key.toLowerCase();
+  if (k === "z" && !e.shiftKey) { e.preventDefault(); undo(); } else if (k === "y" || k === "z") { e.preventDefault(); redo(); }
+});
+
+try { await S.load(); const known = (t) => blood(t.id) || S.data.props.some((p) => p.id === t.id); S.ready = (await fetch("presets.json").then((r) => r.json())).filter((p) => (p.s.things || []).every(known)); s.things = s.things.filter(known); if (!S.packs) s.sky = null; if (!s.men.every((m) => S.data.suits.some((x) => x.id === m.suit))) s = copy(START); s.size = SIZES[s.size] ? s.size : 0; for (const m of s.men) if (!POSES[m.pose]) m.pose = "stand"; hint(); show(); await apply(); }
+catch (e) { $("wait").textContent = "It did not load. Check the connection and reload."; console.error(e); }

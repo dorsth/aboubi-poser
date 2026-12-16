@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Aboubi Poser</title>
+<meta name="description" content="Dress and pose Aboubi from STRAFTAT and save him as a picture.">
+<link rel="icon" href="icons/t-jumpsuit-icon-00-b1c7.webp" type="image/webp">
+<link rel="stylesheet" href="style.css">
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
+<main>
+  <section id="stage">
+    <div id="frame"><canvas id="view"></canvas></div>
+    <div id="tools"><button id="undo" title="Undo (Ctrl+Z)">Undo</button><button id="redo" title="Redo (Ctrl+Y)">Redo</button></div>
+    <button id="remove" title="Remove (Delete)" hidden>Remove</button>
+    <p id="hint"></p>
+    <div id="save"><label class="pick"><select id="size" aria-label="Picture size"></select></label><button id="png">Save PNG</button></div>
+    <p id="wait">Loading</p>
+  </section>
+  <nav id="tabs" role="tablist"></nav>
+  <section id="panel"></section>
+</main>
+<script type="module" src="app.js"></script>
+</html>
