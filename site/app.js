@@ -23,7 +23,7 @@ const MAPS = { "pigfarm-00": { name: "Pig farm", at: [0, 0.12, 10] }, "adobe-00"
 // skies to use without a map, by the map they come from
 const SKIES = { "jf-poolrooms-01": "Blue sky", "lostcity-00": "Cloudy", "westvillage-04": "Sunset", "bazaar-00": "Dark clouds", "pigfarm-00": "Overcast" };
 const copy = (x) => JSON.parse(JSON.stringify(x));
-let s = copy(START), past = [], next = [], tab = "Presets", part = "Outfit", picked = null, moving = false;
+let s = copy(START), past = [], next = [], tab = "Character", part = "Outfit", picked = null, moving = false;
 try { const old = JSON.parse(localStorage.poser || "{}"); s = { ...s, ...old }; if (!old.men) { const m = copy(MAN); for (const k in m) if (k in s) { m[k] = s[k]; delete s[k]; } s.men = [m]; } } catch { }
 // the character that is being changed: what is known about him, and his body
 const me = () => s.men[s.who], man = () => S.men[s.who];
@@ -224,10 +224,9 @@ const hint = () => { $("hint").textContent = going ? `${touch ? "Tap" : "Click"}
 
 // ---- the panel
 const TABS = {
-  Presets: presets,
   Character: () => [el("div", { className: "row even" }, ...Object.keys(WEAR).map((n) => el("button", { className: part === n ? "on" : "", onclick: () => { part = n; show(); } }, n))), ...WEAR[part]()],
   Weapon: () => { const g = item(me().gun); return cards(S.data.items.filter((i) => i.kind === "weapon").sort((a, b) => a.name.localeCompare(b.name)), "gun", true, [...(g?.shot ? [toggle("Shoot", "shoot"), ...(me().shoot ? [slide("Time after the shot", 0, 0.15, me().since, (v, n) => setMe({ since: v }, n), 0.005)] : [])] : []), ...(g && !g.both ? [toggle("Dual wield", "two")] : [])]); },
-  Pose: poses, Add: add, Scene: () => [...camera(), ...background()],
+  Pose: poses, Add: add, Scene: () => [...camera(), ...background()], Presets: presets,
 };
 const WEAR = {
   Outfit: () => cards(S.data.suits, "suit", false),
@@ -247,21 +246,48 @@ function cards(list, key, none, switches = []) {
   const q = el("input", { className: "search", type: "search", placeholder: "Search" }); q.oninput = () => { for (const c of grid.children) c.hidden = !c.dataset.n.includes(q.value.trim().toLowerCase()); };
   return [el("div", { className: "top" }, ...switches, q), grid];
 }
-// presets: whole pictures. The ready ones come with the page, the saved ones stay in this browser
+// presets: whole pictures. The ready ones come with the page, the saved ones stay in this browser. On strafth.com a
+// signed in player can share one of theirs: everyone sees it under Shared, with who made it (S.posted, null elsewhere)
 let mine = [], own = null, gone = null; try { mine = JSON.parse(localStorage.presets || "[]"); } catch { }
 const keep = () => { try { localStorage.presets = JSON.stringify(mine); } catch { alert("This browser has no room left for presets. Remove one first."); } };
 function presets() {
   const now = () => { const { size, ...rest } = copy(s); return { s: rest, img: picture() }; }, use = (p) => { pick(null); set({ ...copy(START), ...copy(p), men: p.men.map((m) => ({ ...copy(MAN), ...copy(m) })), who: 0, size: s.size }); };
   const add = () => { let n = 1; while (mine.some((p) => p.name === "Preset " + n)) n++; mine.unshift({ name: "Preset " + n, ...now() }); own = mine[0]; gone = null; keep(); show(); };
+  const share = async (p) => {
+    p.sharing = true; show(true);
+    try {
+      const r = await fetch("/api/poser/presets", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ name: p.name, s: p.s, img: p.img }) }), d = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(d.error || "it did not go through");
+      p.shared = d.id; keep(); await shared();
+    } catch (e) { alert("Not shared: " + e.message); }
+    p.sharing = false; show(true);
+  };
+  const unshare = async (p) => {
+    const r = await fetch("/api/poser/presets/" + p.id, { method: "DELETE" }).catch(() => null);
+    if (!r || !r.ok) return alert("It could not be taken off. Try again in a moment.");
+    for (const m of mine) if (m.shared === p.id) delete m.shared;
+    keep(); own = null; await shared(); show(true);
+  };
   const out = [el("button", { className: "wide", onclick: add }, "Save as preset")];
   if (gone) out.push(el("div", { className: "part line" }, el("span", {}, gone[0].name + " is removed"), el("button", { onclick: () => { mine.splice(gone[1], 0, gone[0]); gone = null; keep(); show(); } }, "Put back")));
   if (own) {
     const p = own, name = el("input", { className: "search", value: p.name, maxLength: 40, ariaLabel: "Name of the preset" }); name.oninput = () => { p.name = name.value.trim() || "Preset"; keep(); const b = panel.querySelector(".wide .on"); if (b) b.lastChild.textContent = p.name; };
-    out.push(el("div", { className: "part line" }, name, el("button", { onclick: () => { gone = [p, mine.indexOf(p)]; mine.splice(gone[1], 1); own = null; keep(); show(); } }, "Remove")));
+    const sharing = !S.posted ? [] : p.shared ? [el("button", { disabled: true }, "Shared")] : S.signedIn ? [el("button", { disabled: !!p.sharing, onclick: () => share(p) }, p.sharing ? "Sharing" : "Share")]
+      : [el("a", { className: "button", href: "/auth/steam?back=" + encodeURIComponent(location.pathname) }, "Sign in to share")];
+    if (mine.includes(p)) out.push(el("div", { className: "part line" }, name, ...sharing, el("button", { onclick: () => { gone = [p, mine.indexOf(p)]; mine.splice(gone[1], 1); own = null; keep(); show(); } }, "Remove")));
+    else if (p.mine) out.push(el("div", { className: "part line" }, el("span", {}, p.name), el("button", { onclick: () => unshare(p) }, "Take off")));
   }
-  const grid = (list, done) => el("div", { className: "cards wide" }, ...list.map((p) => el("button", { className: p === own ? "on" : "", onclick: () => { use(p.s); own = done(p); gone = null; show(true); } }, el("img", { src: p.img, alt: "" }), p.name)));
+  const grid = (list, done) => el("div", { className: "cards wide" }, ...list.map((p) => el("button", { className: p === own ? "on" : "", onclick: () => { use(p.s); own = done(p); gone = null; show(true); } },
+    el("img", { src: p.img, alt: "" }), p.name, ...(p.by ? [el("small", {}, "by " + p.by)] : []))));
   if (mine.length) out.push(el("h2", {}, "Yours"), grid(mine, (p) => p));
+  if (S.posted && S.posted.length) out.push(el("h2", {}, "Shared"), grid(S.posted, (p) => (p.mine ? p : null)));
   out.push(el("h2", {}, "Ready made"), grid(S.ready, () => null)); return out;
+}
+// the shared presets, leaving out any with a part this poser doesn't have
+async function shared() {
+  const known = (t) => blood(t.id) || S.data.props.some((p) => p.id === t.id), has = (id) => id == null || !!item(id);
+  const fits = (p) => p.s && Array.isArray(p.s.men) && p.s.men.every((m) => S.data.suits.some((x) => x.id === (m.suit || MAN.suit)) && has(m.hat) && has(m.gun) && has(m.smoke) && (!m.pose || POSES[m.pose])) && (p.s.things || []).every(known);
+  try { const d = await (await fetch("/api/poser/presets")).json(); S.posted = d.presets.filter(fits); S.signedIn = d.signedIn; } catch { S.posted = null; }
 }
 // a small copy of the picture as it is now
 function picture() {
@@ -375,5 +401,5 @@ addEventListener("keydown", (e) => {
   if (k === "z" && !e.shiftKey) { e.preventDefault(); undo(); } else if (k === "y" || k === "z") { e.preventDefault(); redo(); }
 });
 
-try { await S.load(); const known = (t) => blood(t.id) || S.data.props.some((p) => p.id === t.id); S.ready = (await fetch("presets.json").then((r) => r.json())).filter((p) => (p.s.things || []).every(known)); s.things = s.things.filter(known); if (!S.packs) s.sky = null; if (!s.men.every((m) => S.data.suits.some((x) => x.id === m.suit))) s = copy(START); s.size = SIZES[s.size] ? s.size : 0; for (const m of s.men) if (!POSES[m.pose]) m.pose = "stand"; hint(); show(); await apply(); }
+try { await S.load(); const known = (t) => blood(t.id) || S.data.props.some((p) => p.id === t.id); S.ready = (await fetch("presets.json").then((r) => r.json())).filter((p) => (p.s.things || []).every(known)); s.things = s.things.filter(known); if (!S.packs) s.sky = null; if (!s.men.every((m) => S.data.suits.some((x) => x.id === m.suit))) s = copy(START); s.size = SIZES[s.size] ? s.size : 0; for (const m of s.men) if (!POSES[m.pose]) m.pose = "stand"; hint(); show(); await apply(); shared().then(() => { if (tab === "Presets") show(true); }); }
 catch (e) { $("wait").textContent = "It did not load. Check the connection and reload."; console.error(e); }

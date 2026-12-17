@@ -8,6 +8,8 @@ button { background: #2a2a2a; border: 0; border-radius: 8px; min-height: 40px; p
 button:hover { background: #343434; }
 button:disabled { opacity: .35; cursor: default; }
 button.on { background: #ececec; color: #191919; }
+a.button { display: inline-flex; align-items: center; min-height: 40px; padding: 0 14px; border-radius: 8px; background: #2a2a2a; color: inherit; text-decoration: none; white-space: nowrap; }
+a.button:hover { background: #343434; }
 :focus-visible { outline: 2px solid #ececec; outline-offset: 1px; }
 
 main { display: grid; grid-template: 1fr / 100px 368px 1fr; height: 100dvh; }
@@ -52,6 +54,8 @@ h2 { font-size: 14px; font-weight: 400; color: #9a9a9a; }
 .cards.wide, .chips { grid-template-columns: repeat(auto-fill, minmax(136px, 1fr)); }
 .cards.wide button { padding: 4px 4px 8px; gap: 6px; }
 .cards.wide img { width: 100%; height: auto; aspect-ratio: 16 / 9; border-radius: 4px; }
+.cards small { margin-top: -4px; color: #9a9a9a; font-size: 12px; line-height: 14px; }
+.cards button.on small { color: #555; }
 button.wide { width: 100%; }
 .row { display: flex; gap: 8px; }
 .even > button { flex: 1; padding: 0 4px; }
