@@ -44,7 +44,7 @@ const FRAG = /* glsl */`
 uniform vec3 lampPos[6], lampCol[6]; uniform float lampRange[6];
 varying vec2 vUv0, vUv1; varying vec3 vW, vN; varying float vY;
 uniform sampler2D map, aoMap2, nMap, msMap, emitMap, cutMap; uniform vec3 lines, dirt; uniform float msScale, fade;
-uniform vec4 st; uniform vec3 tint, flick, emit, amb[3], side[2], envTint; uniform float metal, smoothV, aoPow, glow, opacity, cut, envPower;
+uniform vec4 st; uniform vec3 tint, flick, emit, amb[3], side[2], envTint; uniform float metal, smoothV, aoPow, glow, opacity, cut;
 uniform vec3 lightCol[${MAXL}], lightDir[${MAXL}];
 uniform samplerCube env; uniform float envMips;
 float p5(float x) { float a = 1.0 - x; return a * a * a * a * a; }
@@ -54,7 +54,7 @@ vec3 sky(vec3 d, float rough) {
   #else
     float k = mix(1.0, 0.35, rough);
     float y = clamp(d.y / k, -1.0, 1.0);
-    return (y > 0.0 ? mix(amb[1], amb[0], y) : mix(amb[1], amb[2], -y)) * envPower;
+    return (y > 0.0 ? mix(amb[1], amb[0], y) : mix(amb[1], amb[2], -y));
   #endif
 }
 ${SHADE}
@@ -219,7 +219,7 @@ export class Studio {
     this.r.setClearColor(0, 0); this.r.autoClear = false; this.r.shadowMap.autoUpdate = false; this.r.shadowMap.type = THREE.PCFSoftShadowMap;
     this.scene = new THREE.Scene(); this.cam = new THREE.PerspectiveCamera(40, 1, 0.05, 100);
     this.men = []; this.things = []; this.time = 0; this.fxScene = new THREE.Scene(); this.fxMats = {}; this.fxShapes = {};
-    this.shared = { amb: { value: [0, 0, 0].map(() => new THREE.Color(0)) }, lightCol: { value: Array.from({ length: MAXL }, () => new V()) }, lightDir: { value: Array.from({ length: MAXL }, () => new V(0, 1, 0)) }, envPower: { value: 1 }, env: { value: null }, envMips: { value: 6 }, envTint: { value: new V() }, side: { value: [new V(), new V()] }, lampPos: { value: Array.from({ length: 6 }, () => new V()) }, lampCol: { value: Array.from({ length: 6 }, () => new V()) }, lampRange: { value: [0, 0, 0, 0, 0, 0] } };
+    this.shared = { amb: { value: [0, 0, 0].map(() => new THREE.Color(0)) }, lightCol: { value: Array.from({ length: MAXL }, () => new V()) }, lightDir: { value: Array.from({ length: MAXL }, () => new V(0, 1, 0)) }, env: { value: null }, envMips: { value: 6 }, envTint: { value: new V() }, side: { value: [new V(), new V()] }, lampPos: { value: Array.from({ length: 6 }, () => new V()) }, lampCol: { value: Array.from({ length: 6 }, () => new V()) }, lampRange: { value: [0, 0, 0, 0, 0, 0] } };
     this.tex = {}; this.mats = {}; this.glb = {}; this.creases = new Creases(); this.back = null;
     this.show = new THREE.ShaderMaterial({ vertexShader: FULL, fragmentShader: SHOW, uniforms: { src: { value: null } }, depthTest: false, depthWrite: false, blending: THREE.NoBlending });
   }
@@ -290,15 +290,16 @@ export class Studio {
   }
   // how high the ground is there, against the place they stand at
   ground(x, z, from) { const y = this.map?.ground(x, z, from) ?? 0; return y > -3 ? y : 0; }
-  // lights: [direction to the light, linear color]; yaw turns them all around him
-  light({ lights, amb, side = [[0, 0, 0], [0, 0, 0]], env = 1, yaw = 0 }) {
-    const R = new Q().setFromAxisAngle(new V(0, 1, 0), yaw * Math.PI / 180);
+  // lights: [direction to the light, linear color]; yaw turns all light around him, power makes it stronger
+  light({ lights, amb, side = [[0, 0, 0], [0, 0, 0]], yaw = 0, power = 1 }) {
+    const a = yaw * Math.PI / 180, R = new Q().setFromAxisAngle(new V(0, 1, 0), a), [x, z] = side, cos = Math.cos(a), sin = Math.sin(a);
     for (let i = 0; i < MAXL; i++) {
       const l = lights[i], d = this.shared.lightDir.value[i], c = this.shared.lightCol.value[i];
       if (!l) { c.set(0, 0, 0); continue; }
-      d.set(...l[0]).normalize().applyQuaternion(R); c.set(...l[1]);
+      d.set(...l[0]).normalize().applyQuaternion(R); c.set(...l[1]).multiplyScalar(power);
     }
-    amb.forEach((a, i) => this.shared.amb.value[i].setRGB(...a)); side.forEach((a, i) => this.shared.side.value[i].set(...a)); this.shared.envPower.value = env;
+    amb.forEach((c, i) => this.shared.amb.value[i].setRGB(...c).multiplyScalar(power)); this.shared.side.value.forEach((v, i) => v.set(...x.map((c, k) => (i ? z[k] * cos - c * sin : c * cos + z[k] * sin) * power)));
+    if (this.map) this.shared.envTint.value.copy(this.map.tint).multiplyScalar(power);
   }
   // before the picture is drawn: the shots go on the guns, and their light on everybody. There is room for six lamps
   lamps() {

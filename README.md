@@ -11,7 +11,7 @@ Pose Aboubi from STRAFTAT in your browser and save a PNG, for thumbnails and pro
 - **Shots:** muzzle flash and bullet trail of the game, at any moment after the shot.
 - **Pose:** the poses of the game, or turn each body part yourself. Ragdoll lets a character fall and be dragged around.
 - **Add:** pigs and barrels.
-- **Scene:** 8 maps of the game in 3D, a color or a see-through background, by day or night.
+- **Scene:** 8 maps of the game in 3D, a color or a see-through background, by day or night. Sliders turn the light and set how strong it is.
 - **Presets:** start from a ready made one or save your own in the browser.
 
 ## How to use

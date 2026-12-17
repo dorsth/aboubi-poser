@@ -58,6 +58,7 @@ h2:first-child { margin-top: 0; }
 .switch input:checked { background: #ececec; }
 .switch input:checked::after { left: 19px; }
 .slide { display: block; margin-bottom: 12px; }
+.row + .slide { margin-top: 14px; }
 .slide input { width: 100%; accent-color: #ececec; margin: 6px 0 0; display: block; height: 24px; }
 .part { background: #2a2a2a; border-radius: 8px; padding: 12px; margin-bottom: 14px; }
 .part button { background: #3a3a3a; }

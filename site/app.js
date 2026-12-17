@@ -17,7 +17,7 @@ const partName = (b) => b === "weapon" ? "Weapon" : b === "weaponLeft" ? "Left w
 
 // one character, and the whole picture
 const MAN = { suit: "jumpsuit", hat: null, smoke: null, gun: null, two: false, shoot: false, since: 0.01, fume: true, pose: "stand", aim: 0, parts: {}, guns: {}, limp: null, at: [0, 0, 0], turn: 0 };
-const START = { men: [MAN], who: 0, things: [], cam: { p: [2.75, 1.85, 4.87], t: [0, 1.12, 0], f: 30 }, bg: null, map: null, sky: null, night: false, size: 0 };
+const START = { men: [MAN], who: 0, things: [], cam: { p: [2.75, 1.85, 4.87], t: [0, 1.12, 0], f: 30 }, bg: null, map: null, sky: null, night: false, sun: 0, bright: 1, size: 0 };
 // the maps there are, with a good place to stand and to look from
 const MAPS = { "pigfarm-00": { name: "Pig farm", at: [0, 0.12, 10] }, "adobe-00": { name: "Adobe", at: [11, 2.96, 18] }, "garden-00": { name: "Garden", at: [-3, 0.5, 0.5] }, "lostcity-00": { name: "Lost City", at: [-17, -9.26, -10] }, "autobahn-00": { name: "Autobahn", at: [7.5, 0.03, -17] }, "backrooms-00": { name: "Backrooms", at: [21.5, 0, -6.5] }, "aquatic-00": { name: "Aquatic", at: [7.5, 5.17, 11] }, "westvillage-04": { name: "West Village", at: [-13.5, -1.79, 14.5] } };
 // skies to use without a map, by the map they come from
@@ -44,11 +44,18 @@ document.addEventListener("visibilitychange", draw);
 const smokes = () => s.men.some((m) => m.fume && item(m.smoke)?.smoke);
 
 // ---- the state on him
-function light() {
-  if (S.map) return S.light(S.map.light());
+// plain: the game's own light, whatever the sliders say
+function light(plain) {
+  const sun = plain ? 0 : s.sun, power = plain ? 1 : s.bright;
+  if (S.map) {
+    const l = S.map.light(), [dir, color] = l.lights[0]; if (!sun) return S.light({ ...l, power });
+    // turned, the sun no longer fits the shadows of the map, so it goes in a place that has none. A map without a sun gets part of its own soft light from that side
+    if (color.some((c) => c)) return S.light({ ...l, lights: [[dir, [0, 0, 0]], [dir, color]], yaw: sun, power });
+    const k = Math.min(1, Math.abs(sun) / 30); return S.light({ ...l, amb: l.amb.map((a) => a.map((c) => c * (1 - 0.5 * k))), lights: [[dir, [0, 0, 0]], [[0, 0.5, 0.87], l.amb[1].map((c) => c * 1.5 * k)]], yaw: sun, power });
+  }
   const lin = (c, k) => new THREE.Color().setRGB(...c, "srgb").multiplyScalar(k).toArray(), n = s.night, a = lin([0.877, 0.717, 0.675], n ? 0.705 : 1), b = lin([0.467, 0.588, 0.706], n ? 0.705 : 1);
   const amb = n ? [[0, 0, 0.01], [0.27, 0.28, 0.31], [0.6, 0.53, 0.64]] : [[0.35, 0.35, 0.33], [0.25, 0.25, 0.22], [0.15, 0.15, 0.12]];
-  S.light({ yaw: n ? -20 : 0, amb, lights: [[[0, 0.503, 0.864], a], [[0, 0.262, 0.965], a], [[0.481, 0.262, 0.836], b], [[-0.484, 0.262, 0.835], b]] });
+  S.light({ yaw: (n ? -20 : 0) + sun, power, amb, lights: [[[0, 0.503, 0.864], a], [[0, 0.262, 0.965], a], [[0.481, 0.262, 0.836], b], [[-0.484, 0.262, 0.835], b]] });
 }
 // ragdolls that are moving now. Where they are goes into the state when they lie still, or when something else changes
 let falling = [];
@@ -301,7 +308,7 @@ async function propThumbs(grid) {
 }
 // the page's canvas draws a few small pictures; what it gives back puts everything as it was
 function small() {
-  const t = [S.cam.position.clone(), S.cam.quaternion.clone(), S.cam.fov, S.back], on = S.fxScene.visible, m = S.map, o = S.over; S.stand(null); S.hang(null); light(); S.back = null; S.fxScene.visible = false; S.size(144, 144); S.cam.fov = 26; S.cam.updateProjectionMatrix();
+  const t = [S.cam.position.clone(), S.cam.quaternion.clone(), S.cam.fov, S.back], on = S.fxScene.visible, m = S.map, o = S.over; S.stand(null); S.hang(null); light(true); S.back = null; S.fxScene.visible = false; S.size(144, 144); S.cam.fov = 26; S.cam.updateProjectionMatrix();
   return () => { S.stand(m); S.hang(o); light(); S.fxScene.visible = on; S.back = t[3]; S.cam.position.copy(t[0]); S.cam.quaternion.copy(t[1]); S.cam.fov = t[2]; fit(); draw(); };
 }
 function poses() {
@@ -349,7 +356,9 @@ function background() {
   const cards = (list, is, end, go) => el("div", { className: "cards wide" }, ...list.map(([id, name]) => el("button", { className: is === id ? "on" : "", onclick: () => go(id) }, el("img", { src: `maps/${id}-small${end}.webp`, alt: "", loading: "lazy" }), name)));
   const out = [el("h2", {}, "Background"), back];
   if (s.map) out.push(el("div", { className: "row" }, el("button", { className: going ? "on" : "", onclick: () => { going = !going; pick(null); show(true); } }, "Stand somewhere else")));
-  else out.push(el("h2", {}, "Light"), row([["Day", false], ["Night", true]], s.night, (v) => set({ night: v })));
+  out.push(el("h2", {}, "Light")); if (!s.map) out.push(row([["Day", false], ["Night", true]], s.night, (v) => set({ night: v })));
+  const lamps = [slide("Direction", -180, 180, s.sun, (v, n) => set({ sun: v }, n), 5), slide("Intensity", 0, 2, s.bright, (v, n) => set({ bright: v }, n), 0.05)]; for (const l of lamps) l.addEventListener("change", () => show(true)); out.push(...lamps);
+  if (s.sun || s.bright !== 1) out.push(el("div", { className: "row" }, el("button", { onclick: () => { set({ sun: 0, bright: 1 }); show(true); } }, "Put back")));
   out.push(el("h2", {}, "Maps"), cards(Object.entries(MAPS).map(([id, m]) => [id, m.name]), s.map?.id, "", (id) => put({ map: { id, at: MAPS[id].at } })));
   if (S.packs) out.push(el("h2", {}, "Skies"), cards(Object.entries(SKIES), s.sky, "-sky", (id) => put({ sky: id })));
   return out;
