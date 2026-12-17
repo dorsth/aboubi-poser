@@ -7,7 +7,7 @@ const $ = (id) => document.getElementById(id), el = (tag, o = {}, ...kids) => { 
 const canvas = $("view"), frame = $("frame"), panel = $("panel"), touch = matchMedia("(pointer: coarse)").matches;
 const S = new Studio(canvas); S.r.setPixelRatio(1);
 
-const SIZES = [["YouTube, 1280 × 720", 1280, 720], ["Full HD, 1920 × 1080", 1920, 1080], ["Square, 1080 × 1080", 1080, 1080], ["Phone, 1080 × 1920", 1080, 1920]];
+const SIZES = [["1280 × 720", 1280, 720], ["1920 × 1080", 1920, 1080], ["1080 × 1080", 1080, 1080], ["1080 × 1920", 1080, 1920]];
 // [name, body clip, moment in it, how he stands]
 const POSES = { stand: ["Stand", "idle", 0, "stand"], walk: ["Walk", "walk", 0.2, "stand"], run: ["Run", "run", 0.2, "stand"], jump: ["Jump", "jump", 0.89, "stand"], crouch: ["Crouch", "crouch", 0, "crouch"], sneak: ["Crouch walk", "crouchWalk", 0.2, "crouch"], slide: ["Slide", "slide", 0, "slide"],
   leanR: ["Lean right", "leanRight", 0, "stand"], leanL: ["Lean left", "leanLeft", 0, "stand"], leanRC: ["Low lean right", "leanRightCrouch", 0, "crouch"], leanLC: ["Low lean left", "leanLeftCrouch", 0, "crouch"], finger: ["Finger pistol", "idle", 0, "stand"] };
@@ -112,7 +112,7 @@ const undo = () => step(past, next), redo = () => step(next, past);
 
 // ---- size of the picture on the page
 function fit() {
-  const [, w, h] = SIZES[s.size], b = $("stage"), c = getComputedStyle(b), W = b.clientWidth - parseFloat(c.paddingLeft) - parseFloat(c.paddingRight), H = b.clientHeight - parseFloat(c.paddingTop) - parseFloat(c.paddingBottom);
+  const [, w, h] = SIZES[s.size], b = $("stage"); document.body.style.setProperty("--tall", h / w); const c = getComputedStyle(b), W = b.clientWidth - parseFloat(c.paddingLeft) - parseFloat(c.paddingRight), H = b.clientHeight - parseFloat(c.paddingTop) - parseFloat(c.paddingBottom);
   const k = Math.min(W / w, H / h), d = Math.min(devicePixelRatio, 2), x = Math.max(1, Math.round(w * k)), y = Math.max(1, Math.round(h * k));
   canvas.style.width = x + "px"; canvas.style.height = y + "px"; S.size(Math.round(x * d), Math.round(y * d));
 }
@@ -220,13 +220,13 @@ const blood = (id) => S.data.blood.find((b) => b.id === id), facing = (n) => new
 orbit.addEventListener("change", draw);
 orbit.addEventListener("end", () => { const p = S.cam.position.toArray(), t = orbit.target.toArray(); if (p.some((x, i) => Math.abs(x - s.cam.p[i]) > 1e-4) || t.some((x, i) => Math.abs(x - s.cam.t[i]) > 1e-4)) set({ cam: { ...s.cam, p, t } }, "orbit"); });
 const nameOf = (n) => typeof n === "number" ? (blood(s.things[n].id) || S.data.props.find((p) => p.id === s.things[n].id)).name : n === "man" ? "Character " + (s.who + 1) : partName(n);
-const hint = () => { $("hint").textContent = going ? `${touch ? "Tap" : "Click"} where to stand` : picked === null && s.men.some((m) => m.limp) && tab !== "Add" ? "Drag him by any part" : picked !== null ? typeof picked === "number" && blood(s.things[picked].id) ? `${touch ? "Tap" : "Click"} where he is hit, or drag the ${moving ? "arrows" : "rings"}` : `Drag ${gizmo.mode === "translate" ? "the arrows to move" : "the rings to turn"} the ${nameOf(picked).toLowerCase()}` : ["Add", "Scene"].includes(tab) ? "Drag a character to move it" : touch ? "Tap a body part to turn it. Pinch to zoom" : "Click a body part to turn it. Drag to turn the camera, scroll to zoom, right drag to move"; };
+const hint = () => { $("hint").textContent = going ? `${touch ? "Tap" : "Click"} where to stand` : picked === null && s.men.some((m) => m.limp) && tab !== "Add" ? "Drag him by any part" : picked !== null ? typeof picked === "number" && blood(s.things[picked].id) ? `${touch ? "Tap" : "Click"} where he is hit, or drag the ${moving ? "arrows" : "rings"}` : `Drag ${gizmo.mode === "translate" ? "the arrows to move" : "the rings to turn"} ${picked === "man" ? "" : "the "}${nameOf(picked).toLowerCase()}` : ["Add", "Scene"].includes(tab) ? "Drag a character to move it" : touch ? "Tap a body part to turn it. Pinch to zoom" : innerWidth < 600 ? "Click a body part to turn it. Scroll to zoom" : "Click a body part to turn it. Drag to turn the camera, scroll to zoom, right drag to move"; };
 
 // ---- the panel
 const TABS = {
   Presets: presets,
-  Character: () => [el("div", { className: "row parts" }, ...Object.keys(WEAR).map((n) => el("button", { className: part === n ? "on" : "", onclick: () => { part = n; show(); } }, n))), ...WEAR[part]()],
-  Weapon: () => { const g = item(me().gun); return cards(S.data.items.filter((i) => i.kind === "weapon"), "gun", true, [...(g?.shot ? [toggle("Shoot", "shoot"), ...(me().shoot ? [slide("Time after the shot", 0, 0.15, me().since, (v, n) => setMe({ since: v }, n), 0.005)] : [])] : []), ...(g && !g.both ? [toggle("Dual wield", "two")] : [])]); },
+  Character: () => [el("div", { className: "row even" }, ...Object.keys(WEAR).map((n) => el("button", { className: part === n ? "on" : "", onclick: () => { part = n; show(); } }, n))), ...WEAR[part]()],
+  Weapon: () => { const g = item(me().gun); return cards(S.data.items.filter((i) => i.kind === "weapon").sort((a, b) => a.name.localeCompare(b.name)), "gun", true, [...(g?.shot ? [toggle("Shoot", "shoot"), ...(me().shoot ? [slide("Time after the shot", 0, 0.15, me().since, (v, n) => setMe({ since: v }, n), 0.005)] : [])] : []), ...(g && !g.both ? [toggle("Dual wield", "two")] : [])]); },
   Pose: poses, Add: add, Scene: () => [...camera(), ...background()],
 };
 const WEAR = {
@@ -239,7 +239,7 @@ const slide = (name, min, max, value, done, stepBy = 1) => { const i = el("input
 function cards(list, key, none, switches = []) {
   const grid = el("div", { className: "cards" }), all = none ? [{ id: null, name: "None" }, ...list] : list;
   for (const i of all) {
-    const b = el("button", { className: me()[key] === i.id ? "on" : "" }, i.icon ? el("img", { src: "icons/" + i.icon, alt: "" }) : el("i", {}, "-"), i.name);
+    const b = el("button", { className: me()[key] === i.id ? "on" : "" }, i.icon ? el("img", { src: "icons/" + i.icon, alt: "" }) : el("i"), i.name);
     b.onclick = () => { const was = item(me()[key]); setMe({ [key]: i.id }); for (const c of grid.children) c.classList.toggle("on", c === b); if (key === "gun" || key === "smoke") { const n = item(i.id); if (!was !== !n || was?.both !== n?.both || !was?.shot !== !n?.shot || !was?.smoke !== !n?.smoke) show(true); } };
     b.dataset.n = i.name.toLowerCase(); grid.append(b);
   }
@@ -253,11 +253,11 @@ const keep = () => { try { localStorage.presets = JSON.stringify(mine); } catch 
 function presets() {
   const now = () => { const { size, ...rest } = copy(s); return { s: rest, img: picture() }; }, use = (p) => { pick(null); set({ ...copy(START), ...copy(p), men: p.men.map((m) => ({ ...copy(MAN), ...copy(m) })), who: 0, size: s.size }); };
   const add = () => { let n = 1; while (mine.some((p) => p.name === "Preset " + n)) n++; mine.unshift({ name: "Preset " + n, ...now() }); own = mine[0]; gone = null; keep(); show(); };
-  const out = [el("button", { className: "main", onclick: add }, "Save as preset")];
-  if (gone) out.push(el("div", { className: "part" }, el("p", {}, gone[0].name + " is removed"), el("button", { onclick: () => { mine.splice(gone[1], 0, gone[0]); gone = null; keep(); show(); } }, "Put back")));
+  const out = [el("button", { className: "wide", onclick: add }, "Save as preset")];
+  if (gone) out.push(el("div", { className: "part line" }, el("span", {}, gone[0].name + " is removed"), el("button", { onclick: () => { mine.splice(gone[1], 0, gone[0]); gone = null; keep(); show(); } }, "Put back")));
   if (own) {
     const p = own, name = el("input", { className: "search", value: p.name, maxLength: 40, ariaLabel: "Name of the preset" }); name.oninput = () => { p.name = name.value.trim() || "Preset"; keep(); const b = panel.querySelector(".wide .on"); if (b) b.lastChild.textContent = p.name; };
-    out.push(el("div", { className: "part" }, name, el("div", { className: "row" }, el("button", { onclick: () => { gone = [p, mine.indexOf(p)]; mine.splice(gone[1], 1); own = null; keep(); show(); } }, "Remove"))));
+    out.push(el("div", { className: "part line" }, name, el("button", { onclick: () => { gone = [p, mine.indexOf(p)]; mine.splice(gone[1], 1); own = null; keep(); show(); } }, "Remove")));
   }
   const grid = (list, done) => el("div", { className: "cards wide" }, ...list.map((p) => el("button", { className: p === own ? "on" : "", onclick: () => { use(p.s); own = done(p); gone = null; show(true); } }, el("img", { src: p.img, alt: "" }), p.name)));
   if (mine.length) out.push(el("h2", {}, "Yours"), grid(mine, (p) => p));
@@ -270,7 +270,7 @@ function picture() {
 }
 // what is picked, with what can be done to it
 function box(...more) {
-  const row = el("div", { className: "row" }); if (movable(picked)) for (const [n, m] of [["Move", true], ["Turn", false]]) row.append(el("button", { className: moving === m ? "on" : "", onclick: () => { moving = m; pick(picked); } }, n));
+  const row = el("div", { className: "row even" }); if (movable(picked)) for (const [n, m] of [["Move", true], ["Turn", false]]) row.append(el("button", { className: moving === m ? "on" : "", onclick: () => { moving = m; pick(picked); } }, n));
   row.append(...more, el("button", { onclick: () => pick(null) }, "Done")); return el("div", { className: "part" }, el("p", {}, nameOf(picked)), row);
 }
 function add() {
@@ -279,10 +279,9 @@ function add() {
     out.push(box()); if (blood(t.id)) out.push(slide("Time after the hit", 0, 11, t.f, (v, n) => setThing(picked, { f: v }, n)));
   } else if (picked === "man") out.push(box());
   const chip = (name, on, go, cross) => el("span", { className: "chip" + (on ? " on" : "") }, el("button", { onclick: () => { moving = true; go(); } }, name), ...(cross ? [el("button", { title: "Remove", ariaLabel: "Remove " + name, onclick: cross }, "×")] : []));
-  out.push(el("h2", {}, "In the picture"), el("div", { className: "row" },
+  out.push(el("h2", {}, "In the picture"), el("div", { className: "chips" },
     ...s.men.map((_, i) => chip("Character " + (i + 1), picked === "man" && i === s.who, () => { set({ who: i }); pick("man"); }, s.men.length > 1 && (() => remove("man", i)))),
-    ...s.things.map((_, i) => chip(nameOf(i), picked === i, () => pick(i), () => remove(i))),
-    el("button", { disabled: s.men.length > 7, onclick: newMan }, "Add character")));
+    ...s.things.map((_, i) => chip(nameOf(i), picked === i, () => pick(i), () => remove(i)))), el("button", { className: "wide", disabled: s.men.length > 7, onclick: newMan }, "Add character"));
   const put = (list, grid) => { for (const i of list) { const b = el("button", {}, i.icon ? el("img", { src: "icons/" + i.icon, alt: "" }) : el("canvas", { width: 144, height: 144 }), i.name); b.dataset.id = i.id; b.onclick = () => newThing(i); grid.append(b); } return grid; };
   const props = put(S.data.props, el("div", { className: "cards" })); requestAnimationFrame(() => propThumbs(props));
   out.push(el("h2", {}, "Props"), props); if (S.packs) out.push(el("h2", {}, "Blood, hit by"), put(S.data.blood, el("div", { className: "cards" }))); return out;
@@ -303,7 +302,7 @@ let drawn = null;
 async function propThumbs(grid) {
   drawn ||= (async () => { const out = {}; for (const i of S.data.props) out[i.id] = await S.model(i.id); return out; })(); const m = await drawn; if (!grid.isConnected) return;
   const shown = [...S.men.map((x) => x.fig), ...S.things.map((x) => x.g)].filter((x) => x.visible), k = small(); for (const x of shown) x.visible = false;
-  for (const b of grid.children) { const o = m[b.dataset.id], B = new THREE.Box3().setFromObject(o), c = B.getCenter(new THREE.Vector3()), d = B.getSize(new THREE.Vector3()).length() * 0.42 / Math.tan(S.cam.fov * Math.PI / 360), z = b.dataset.id.startsWith("pig") ? -1 : 1; S.cam.position.set(c.x + z * d * 0.62, c.y + d * 0.28, c.z + z * d * 0.73); S.cam.lookAt(c); S.scene.add(o); S.draw(); S.scene.remove(o); b.querySelector("canvas").getContext("2d").drawImage(canvas, 0, 0); }
+  for (const b of grid.children) { const o = m[b.dataset.id], B = new THREE.Box3().setFromObject(o), c = B.getCenter(new THREE.Vector3()), d = B.getSize(new THREE.Vector3()).length() * 0.48 / Math.tan(S.cam.fov * Math.PI / 360), z = b.dataset.id.startsWith("pig") ? -1 : 1; S.cam.position.set(c.x + z * d * 0.62, c.y + d * 0.28, c.z + z * d * 0.73); S.cam.lookAt(c); S.scene.add(o); S.draw(); S.scene.remove(o); b.querySelector("canvas").getContext("2d").drawImage(canvas, 0, 0); }
   for (const x of shown) x.visible = true; k();
 }
 // the page's canvas draws a few small pictures; what it gives back puts everything as it was
@@ -338,7 +337,7 @@ function thumbs(grid) {
 const free = (t, p) => { if (!S.map) return p.toArray(); const way = p.clone().sub(t), far = way.length(); ray.set(t, way.normalize()); const h = ray.intersectObjects(S.map.walls)[0]; return h && h.distance < far ? t.clone().addScaledVector(way, Math.max(0.5, h.distance - 0.3)).toArray() : p.toArray(); };
 function camera() {
   const look = (yaw, up, close) => { const a = yaw * Math.PI / 180, b = up * Math.PI / 180, top = height(), low = man().fig.position.y, t = close ? head() : new THREE.Vector3(me().at[0], (low + top) / 2, me().at[2]), d = (close ? 0.62 : (top - low) / 2 + 0.25) / Math.min(1, SIZES[s.size][1] / SIZES[s.size][2] * 1.25) / Math.tan(s.cam.f * Math.PI / 360); set({ cam: { ...s.cam, t: t.toArray(), p: free(t, new THREE.Vector3(t.x + Math.sin(a) * Math.cos(b) * d, t.y + Math.sin(b) * d, t.z + Math.cos(a) * Math.cos(b) * d)) } }); };
-  return [el("h2", {}, "Camera"), el("div", { className: "row" }, ...Object.entries(VIEWS).map(([n, v]) => el("button", { onclick: () => look(...v) }, n)), ...(s.men.length + s.things.length > 1 ? [el("button", { onclick: all }, "Everything")] : []))];
+  return [el("h2", {}, "Camera"), el("div", { className: "row even" }, ...Object.entries(VIEWS).map(([n, v]) => el("button", { onclick: () => look(...v) }, n)), ...(s.men.length + s.things.length > 1 ? [el("button", { onclick: all }, "All")] : []))];
 }
 // the camera keeps its side and steps back until all of it fits
 function all() {
@@ -349,24 +348,24 @@ const head = () => { man().fig.updateMatrixWorld(true); return man().bones.Head.
 // how high he reaches, hat included
 const height = () => { const b = new THREE.Box3().setFromObject(man().hat); return Math.max(head().y + 0.25, b.isEmpty() ? 0 : b.max.y); };
 function background() {
-  const row = (list, is, done) => el("div", { className: "row" }, ...list.map(([n, v]) => el("button", { className: is === v ? "on" : "", onclick: () => { done(v); show(true); } }, n)));
+  const row = (list, is, done) => el("div", { className: "row even" }, ...list.map(([n, v]) => el("button", { className: is === v ? "on" : "", onclick: () => { done(v); show(true); } }, n)));
   const own = el("input", { type: "color", value: s.bg || "#7d8b6a", ariaLabel: "Color of the background" }); own.oninput = () => set({ bg: own.value }, "own color"); own.onchange = () => show(true);
   const put = (change) => { going = false; set({ bg: null, map: null, sky: null, ...change }); show(true); };
   const back = row([["See-through", null], ["Color", own.value]], s.map || s.sky ? "" : s.bg, (v) => put({ bg: v })); if (s.bg) back.append(own);
   const cards = (list, is, end, go) => el("div", { className: "cards wide" }, ...list.map(([id, name]) => el("button", { className: is === id ? "on" : "", onclick: () => go(id) }, el("img", { src: `maps/${id}-small${end}.webp`, alt: "", loading: "lazy" }), name)));
-  const out = [el("h2", {}, "Background"), back];
-  if (s.map) out.push(el("div", { className: "row" }, el("button", { className: going ? "on" : "", onclick: () => { going = !going; pick(null); show(true); } }, "Stand somewhere else")));
-  out.push(el("h2", {}, "Light")); if (!s.map) out.push(row([["Day", false], ["Night", true]], s.night, (v) => set({ night: v })));
+  const out = [el("h2", {}, "Light")]; if (!s.map) out.push(row([["Day", false], ["Night", true]], s.night, (v) => set({ night: v })));
   const lamps = [slide("Direction", -180, 180, s.sun, (v, n) => set({ sun: v }, n), 5), slide("Intensity", 0, 2, s.bright, (v, n) => set({ bright: v }, n), 0.05)]; for (const l of lamps) l.addEventListener("change", () => show(true)); out.push(...lamps);
-  if (s.sun || s.bright !== 1) out.push(el("div", { className: "row" }, el("button", { onclick: () => { set({ sun: 0, bright: 1 }); show(true); } }, "Put back")));
-  out.push(el("h2", {}, "Maps"), cards(Object.entries(MAPS).map(([id, m]) => [id, m.name]), s.map?.id, "", (id) => put({ map: { id, at: MAPS[id].at } })));
+  if (s.sun || s.bright !== 1) out.push(el("button", { className: "wide", onclick: () => { set({ sun: 0, bright: 1 }); show(true); } }, "Put light back"));
+  out.push(el("h2", {}, "Background"), back, el("h2", {}, "Maps"));
+  if (s.map) out.push(el("button", { className: "wide" + (going ? " on" : ""), onclick: () => { going = !going; pick(null); show(true); } }, "Stand somewhere else"));
+  out.push(cards(Object.entries(MAPS).map(([id, m]) => [id, m.name]), s.map?.id, "", (id) => put({ map: { id, at: MAPS[id].at } })));
   if (S.packs) out.push(el("h2", {}, "Skies"), cards(Object.entries(SKIES), s.sky, "-sky", (id) => put({ sky: id })));
   return out;
 }
 function show(keep) {
-  hint();  for (const b of $("tabs").children) b.classList.toggle("on", b.textContent === tab); const y = keep ? panel.scrollTop : 0;
-  const many = s.men.length > 1 && ["Character", "Weapon", "Pose"].includes(tab) ? [el("div", { className: "row who" }, ...s.men.map((_, i) => el("button", { className: i === s.who ? "on" : "", ariaLabel: "Character " + (i + 1), onclick: () => { pick(null); set({ who: i }); show(); } }, "" + (i + 1))))] : [];
-  panel.replaceChildren(...many, ...TABS[tab]()); panel.scrollTop = y; const on = panel.querySelector(".cards .on"); if (!keep && on && on.getBoundingClientRect().bottom > panel.getBoundingClientRect().bottom) on.scrollIntoView({ block: "center" });
+  hint(); for (const b of $("tabs").children) b.classList.toggle("on", b.textContent === tab); const y = keep ? panel.scrollTop : 0;
+  const many = s.men.length > 1 && ["Character", "Weapon", "Pose"].includes(tab) ? [el("h2", {}, "Character"), el("div", { className: "row even" }, ...s.men.map((_, i) => el("button", { className: i === s.who ? "on" : "", ariaLabel: "Character " + (i + 1), onclick: () => { pick(null); set({ who: i }); show(); } }, "" + (i + 1))))] : [];
+  panel.replaceChildren(...many, ...TABS[tab]()); panel.scrollTop = y;
 }
 for (const t of Object.keys(TABS)) $("tabs").append(el("button", { onclick: () => { tab = t; going = false; own = null; gone = null; if (picked !== null) pick(null); show(); } }, t));
 SIZES.forEach(([n], i) => $("size").append(el("option", { value: i }, n)));
