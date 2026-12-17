@@ -16,8 +16,8 @@ const PART = { Hips: "Hips", Torso: "Chest", Neck: "Neck", Head: "Head", Shoulde
 const partName = (b) => b === "weapon" ? "Weapon" : b === "weaponLeft" ? "Left weapon" : b.endsWith(".L") ? "Left " + PART[b.slice(0, -2)] : b.endsWith(".R") ? "Right " + PART[b.slice(0, -2)] : PART[b];
 
 // one character, and the whole picture
-const MAN = { suit: "jumpsuit", hat: null, smoke: null, gun: null, two: false, shoot: false, since: 0.01, fume: true, pose: "stand", aim: 0, parts: {}, guns: {}, limp: null, at: [0, 0, 0], turn: 0 };
-const START = { men: [MAN], who: 0, things: [], cam: { p: [2.75, 1.85, 4.87], t: [0, 1.12, 0], f: 30 }, bg: null, map: null, sky: null, night: false, sun: 0, bright: 1, size: 0 };
+const MAN = { suit: "jumpsuit", hat: null, smoke: "cigarette", gun: null, two: false, shoot: false, since: 0.01, fume: true, pose: "stand", aim: 0, parts: {}, guns: {}, limp: null, at: [0, 0, 0], turn: 0 };
+const START = { men: [MAN], who: 0, things: [], cam: { p: [2.75, 1.85, 4.87], t: [0, 1.12, 0], f: 30 }, bg: null, map: null, sky: null, night: false, sun: 0, bright: 1, rim: 0, size: 0 };
 // the maps there are, with a good place to stand and to look from
 const MAPS = { "pigfarm-00": { name: "Pig farm", at: [0, 0.12, 10] }, "adobe-00": { name: "Adobe", at: [11, 2.96, 18] }, "garden-00": { name: "Garden", at: [-3, 0.5, 0.5] }, "lostcity-00": { name: "Lost City", at: [-17, -9.26, -10] }, "autobahn-00": { name: "Autobahn", at: [7.5, 0.03, -17] }, "backrooms-00": { name: "Backrooms", at: [21.5, 0, -6.5] }, "aquatic-00": { name: "Aquatic", at: [7.5, 5.17, 11] }, "westvillage-04": { name: "West Village", at: [-13.5, -1.79, 14.5] } };
 // skies to use without a map, by the map they come from
@@ -46,7 +46,7 @@ const smokes = () => s.men.some((m) => m.fume && item(m.smoke)?.smoke);
 // ---- the state on him
 // plain: the game's own light, whatever the sliders say
 function light(plain) {
-  const sun = plain ? 0 : s.sun, power = plain ? 1 : s.bright;
+  const sun = plain ? 0 : s.sun, power = plain ? 1 : s.bright; S.shared.rim.value = plain ? 0 : s.rim;
   if (S.map) {
     const l = S.map.light(), [dir, color] = l.lights[0]; if (!sun) return S.light({ ...l, power });
     // turned, the sun no longer fits the shadows of the map, so it goes in a place that has none. A map without a sun gets part of its own soft light from that side
@@ -232,12 +232,12 @@ const TABS = {
 const WEAR = {
   Outfit: () => cards(S.data.suits, "suit", false),
   Hat: () => cards(S.data.items.filter((i) => i.kind === "hat"), "hat", true),
-  Mouth: () => cards(S.data.items.filter((i) => i.kind === "smoke"), "smoke", true, item(me().smoke)?.smoke ? [toggle("Smoke", "fume")] : []),
+  Mouth: () => cards(S.data.items.filter((i) => i.kind === "smoke"), "smoke", "last", item(me().smoke)?.smoke ? [toggle("Smoke", "fume")] : []),
 };
 const toggle = (name, key) => { const i = el("input", { type: "checkbox", checked: me()[key] }); i.onchange = () => { setMe({ [key]: i.checked }); if (key === "shoot") show(true); }; return el("label", { className: "switch" }, name, i); };
 const slide = (name, min, max, value, done, stepBy = 1) => { const i = el("input", { type: "range", min, max, step: stepBy, value }); i.oninput = () => done(+i.value, name); i.onchange = () => { set.join = null; }; return el("label", { className: "slide" }, name, i); };
 function cards(list, key, none, switches = []) {
-  const grid = el("div", { className: "cards" }), all = none ? [{ id: null, name: "None" }, ...list] : list;
+  const grid = el("div", { className: "cards" }), no = { id: null, name: "None" }, all = none === "last" ? [...list, no] : none ? [no, ...list] : list;
   for (const i of all) {
     const b = el("button", { className: me()[key] === i.id ? "on" : "" }, i.icon ? el("img", { src: "icons/" + i.icon, alt: "" }) : el("i"), i.name);
     b.onclick = () => { const was = item(me()[key]); setMe({ [key]: i.id }); for (const c of grid.children) c.classList.toggle("on", c === b); if (key === "gun" || key === "smoke") { const n = item(i.id); if (!was !== !n || was?.both !== n?.both || !was?.shot !== !n?.shot || !was?.smoke !== !n?.smoke) show(true); } };
@@ -354,8 +354,8 @@ function background() {
   const back = row([["See-through", null], ["Color", own.value]], s.map || s.sky ? "" : s.bg, (v) => put({ bg: v })); if (s.bg) back.append(own);
   const cards = (list, is, end, go) => el("div", { className: "cards wide" }, ...list.map(([id, name]) => el("button", { className: is === id ? "on" : "", onclick: () => go(id) }, el("img", { src: `maps/${id}-small${end}.webp`, alt: "", loading: "lazy" }), name)));
   const out = [el("h2", {}, "Light")]; if (!s.map) out.push(row([["Day", false], ["Night", true]], s.night, (v) => set({ night: v })));
-  const lamps = [slide("Direction", -180, 180, s.sun, (v, n) => set({ sun: v }, n), 5), slide("Intensity", 0, 2, s.bright, (v, n) => set({ bright: v }, n), 0.05)]; for (const l of lamps) l.addEventListener("change", () => show(true)); out.push(...lamps);
-  if (s.sun || s.bright !== 1) out.push(el("button", { className: "wide", onclick: () => { set({ sun: 0, bright: 1 }); show(true); } }, "Put light back"));
+  const lamps = [slide("Direction", -180, 180, s.sun, (v, n) => set({ sun: v }, n), 5), slide("Intensity", 0, 2, s.bright, (v, n) => set({ bright: v }, n), 0.05), slide("Rim light", 0, 2, s.rim, (v, n) => set({ rim: v }, n), 0.05)]; for (const l of lamps) l.addEventListener("change", () => show(true)); out.push(...lamps);
+  if (s.sun || s.bright !== 1 || s.rim) out.push(el("button", { className: "wide", onclick: () => { set({ sun: 0, bright: 1, rim: 0 }); show(true); } }, "Put light back"));
   out.push(el("h2", {}, "Background"), back, el("h2", {}, "Maps"));
   if (s.map) out.push(el("button", { className: "wide" + (going ? " on" : ""), onclick: () => { going = !going; pick(null); show(true); } }, "Stand somewhere else"));
   out.push(cards(Object.entries(MAPS).map(([id, m]) => [id, m.name]), s.map?.id, "", (id) => put({ map: { id, at: MAPS[id].at } })));

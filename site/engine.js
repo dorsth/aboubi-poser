@@ -44,7 +44,7 @@ const FRAG = /* glsl */`
 uniform vec3 lampPos[6], lampCol[6]; uniform float lampRange[6];
 varying vec2 vUv0, vUv1; varying vec3 vW, vN; varying float vY;
 uniform sampler2D map, aoMap2, nMap, msMap, emitMap, cutMap; uniform vec3 lines, dirt; uniform float msScale, fade;
-uniform vec4 st; uniform vec3 tint, flick, emit, amb[3], side[2], envTint; uniform float metal, smoothV, aoPow, glow, opacity, cut;
+uniform vec4 st; uniform vec3 tint, flick, emit, amb[3], side[2], envTint; uniform float rim, metal, smoothV, aoPow, glow, opacity, cut;
 uniform vec3 lightCol[${MAXL}], lightDir[${MAXL}];
 uniform samplerCube env; uniform float envMips;
 float p5(float x) { float a = 1.0 - x; return a * a * a * a * a; }
@@ -118,6 +118,8 @@ void main() {
     if (dot(lightCol[i], lightCol[i]) == 0.0) continue;
     col += lit(N, V, lightDir[i], nv, pr, rough, diff, spec) * lightCol[i] * (i == 0 ? shade() : 1.0);
   }
+  // not in the game: light from behind, seen on the edges and more from above
+  col += rim * pow(1.0 - nv, 3.0) * (0.6 + 0.4 * N.y) * mix(diff, vec3(1.0), 0.4);
   // small lamps: the flash of a shot, the glow on a weapon. They fade like Unity's lamp texture.
   for (int i = 0; i < 6; i++) if (lampRange[i] > 0.0) {
     vec3 d = lampPos[i] - vW; float x = dot(d, d) / (lampRange[i] * lampRange[i]);
@@ -219,7 +221,7 @@ export class Studio {
     this.r.setClearColor(0, 0); this.r.autoClear = false; this.r.shadowMap.autoUpdate = false; this.r.shadowMap.type = THREE.PCFSoftShadowMap;
     this.scene = new THREE.Scene(); this.cam = new THREE.PerspectiveCamera(40, 1, 0.05, 100);
     this.men = []; this.things = []; this.time = 0; this.fxScene = new THREE.Scene(); this.fxMats = {}; this.fxShapes = {};
-    this.shared = { amb: { value: [0, 0, 0].map(() => new THREE.Color(0)) }, lightCol: { value: Array.from({ length: MAXL }, () => new V()) }, lightDir: { value: Array.from({ length: MAXL }, () => new V(0, 1, 0)) }, env: { value: null }, envMips: { value: 6 }, envTint: { value: new V() }, side: { value: [new V(), new V()] }, lampPos: { value: Array.from({ length: 6 }, () => new V()) }, lampCol: { value: Array.from({ length: 6 }, () => new V()) }, lampRange: { value: [0, 0, 0, 0, 0, 0] } };
+    this.shared = { rim: { value: 0 }, amb: { value: [0, 0, 0].map(() => new THREE.Color(0)) }, lightCol: { value: Array.from({ length: MAXL }, () => new V()) }, lightDir: { value: Array.from({ length: MAXL }, () => new V(0, 1, 0)) }, env: { value: null }, envMips: { value: 6 }, envTint: { value: new V() }, side: { value: [new V(), new V()] }, lampPos: { value: Array.from({ length: 6 }, () => new V()) }, lampCol: { value: Array.from({ length: 6 }, () => new V()) }, lampRange: { value: [0, 0, 0, 0, 0, 0] } };
     this.tex = {}; this.mats = {}; this.glb = {}; this.creases = new Creases(); this.back = null;
     this.show = new THREE.ShaderMaterial({ vertexShader: FULL, fragmentShader: SHOW, uniforms: { src: { value: null } }, depthTest: false, depthWrite: false, blending: THREE.NoBlending });
   }
