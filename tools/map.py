@@ -24,7 +24,7 @@ sky=mats[get('SKY')[0][0]] if get('SKY') else {}; sides=['_LeftTex','_RightTex',
 for k in range(6):
     if '_Tex' in sky: im=Image.open(IN+f'sky{k}.jpg').transpose(Image.FLIP_TOP_BOTTOM)
     elif '_FrontTex' in sky: im=Image.open(IN+f'tex_{sky[sides[k]]}.png').convert('RGB'); im.thumbnail((1024,1024))
-    else: im=Image.new('RGB',(4,4))
+    else: c=get('FOG')[0]; im=Image.new('RGB',(4,4),tuple(round(255*x) for x in f(c[2])[:3]) if c[0]=='True' else 0) # no sky: the fog, where there is some
     im.save(OUT+f'{ID}-sky{k}.webp',quality=86)
 # 4.59 is what Unity doubles a color with
 light=[x*4.59479*number(sky,'_Exposure',1) for x in lin(f(sky['_Tint']))] if '_Tint' in sky else [1,1,1]
