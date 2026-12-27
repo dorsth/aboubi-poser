@@ -1,18 +1,20 @@
 // Shots and smoke, from the numbers of the game's own particle systems. A shot is frozen a chosen
 // time after it was fired, the smoke runs.
 import * as THREE from "three";
+import { FOG } from "./map.js";
 const V = THREE.Vector3, M = THREE.Matrix4;
 const VERT = /* glsl */`
-attribute vec4 tone; attribute vec3 along; attribute vec3 side; varying vec2 v; varying vec4 vC;
+attribute vec4 tone; attribute vec3 along; attribute vec3 side; varying vec2 v; varying vec4 vC; varying float vD;
 void main() {
   v = uv; vC = tone; vec4 p = modelViewMatrix * vec4(position, 1.0);
   // a line turns its flat side to the camera, a picture without direction faces it
   if (dot(along, along) > 0.0) { vec3 d = (modelViewMatrix * vec4(along, 0.0)).xyz; p.xyz += normalize(cross(d, p.xyz)) * side.x; }
   else p.xyz += side;
+  vD = length(p.xyz);
   gl_Position = projectionMatrix * p;
 }`;
-const FRAG = /* glsl */`
-varying vec2 v; varying vec4 vC; uniform sampler2D map; uniform vec4 tint; uniform float add;
+const FRAG = FOG + /* glsl */`
+varying float vD; varying vec2 v; varying vec4 vC; uniform sampler2D map; uniform vec4 tint; uniform float add;
 void main() {
   vec4 t = texture2D(map, v); vec3 c = vC.rgb * tint.rgb; float a = vC.a * tint.a;
   #if KIND == 0
@@ -27,7 +29,7 @@ void main() {
   #else
     c *= t.rgb; a *= t.a;
   #endif
-  a = clamp(a, 0.0, 1.0); gl_FragColor.rgb = c * a;
+  a = clamp(a, 0.0, 1.0); gl_FragColor.rgb = add > 0.5 ? c * a * clear(vD) : mix(fog.rgb * a, c * a, clear(vD));
   // added light gets its own strength as see-through, so it also shows on a picture without background
   gl_FragColor.a = add > 0.5 ? min(1.0, max(gl_FragColor.r, max(gl_FragColor.g, gl_FragColor.b))) : a;
 }`;
@@ -74,7 +76,7 @@ export class Effects {
     return this.st.fxMats[p] ||= (async () => {
       const f = this.st.data.fx[p], gone = f.pack && !this.st.packs; let map = null;
       if (f.map && !gone) map = await this.st.texture(f.map, true);
-      return new THREE.ShaderMaterial({ visible: !gone, vertexShader: VERT, fragmentShader: FRAG, defines: { KIND: KIND[f.a] }, side: f.front ? THREE.FrontSide : THREE.DoubleSide, transparent: true, depthWrite: false, uniforms: { map: { value: map || WHITE }, tint: { value: new THREE.Vector4(...f.tint) }, add: { value: f.add } },
+      return new THREE.ShaderMaterial({ visible: !gone, vertexShader: VERT, fragmentShader: FRAG, defines: { KIND: KIND[f.a] }, side: f.front ? THREE.FrontSide : THREE.DoubleSide, transparent: true, depthWrite: false, uniforms: { map: { value: map || WHITE }, fog: this.st.shared.fog, tint: { value: new THREE.Vector4(...f.tint) }, add: { value: f.add } },
         blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: f.add ? THREE.OneFactor : THREE.OneMinusSrcAlphaFactor, blendSrcAlpha: THREE.OneFactor, blendDstAlpha: THREE.OneMinusSrcAlphaFactor });
     })();
   }
@@ -197,15 +199,15 @@ export class Effects {
 }
 
 // Blood: every drop and its place as the running game drew them, twelve moments of each effect (tools/blood.py)
-const RED = /* glsl */`
-varying vec2 v; uniform sampler2D map;
+const RED = FOG + /* glsl */`
+varying float vD; varying vec2 v; uniform sampler2D map;
 void main() {
   vec4 t = texture2D(map, v);
   #ifdef RING
     // the ring around a hit only colors what is behind it
-    gl_FragColor = vec4(t.rgb * t.rgb * 32.0, 1.0);
+    gl_FragColor = vec4(mix(vec3(1.0), t.rgb * t.rgb * 32.0, clear(vD)), 1.0);
   #else
-    gl_FragColor = vec4(t.rgb * t.a, t.a);
+    gl_FragColor = vec4(mix(fog.rgb, t.rgb, clear(vD)) * t.a, t.a);
   #endif
 }`;
 export class Blood {
@@ -213,7 +215,7 @@ export class Blood {
   async show(i) {
     if (this.i === i) return; this.i = i; const st = this.st;
     const all = await (st.glb["blood/" + this.id] ||= fetch(st.root + "blood/" + this.id + ".json").then((r) => r.json())), f = all[i], set = [], bits = new THREE.Group();
-    const paint = async (file, ring) => { const map = await st.texture("../blood/" + file + ".webp", !ring); return new THREE.ShaderMaterial({ vertexShader: VERT, fragmentShader: RED, defines: ring ? { RING: 1 } : {}, uniforms: { map: { value: map } }, transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.CustomBlending, blendSrc: ring ? THREE.ZeroFactor : THREE.OneFactor, blendDst: ring ? THREE.SrcColorFactor : THREE.OneMinusSrcAlphaFactor, blendSrcAlpha: ring ? THREE.ZeroFactor : THREE.OneFactor, blendDstAlpha: ring ? THREE.OneFactor : THREE.OneMinusSrcAlphaFactor }); };
+    const paint = async (file, ring) => { const map = await st.texture("../blood/" + file + ".webp", !ring); return new THREE.ShaderMaterial({ vertexShader: VERT, fragmentShader: RED, defines: ring ? { RING: 1 } : {}, uniforms: { fog: st.shared.fog, map: { value: map } }, transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.CustomBlending, blendSrc: ring ? THREE.ZeroFactor : THREE.OneFactor, blendDst: ring ? THREE.SrcColorFactor : THREE.OneMinusSrcAlphaFactor, blendSrcAlpha: ring ? THREE.ZeroFactor : THREE.OneFactor, blendDstAlpha: ring ? THREE.OneFactor : THREE.OneMinusSrcAlphaFactor }); };
     const put = (w, mat, fudge = 0) => { const o = new THREE.Mesh(w.geometry(), mat); o.frustumCulled = false; o.layers.set(1); o.userData.fudge = fudge; set.push(o); }, one = [1, 1, 1, 1];
     const face = (w, p, size, a, near, uv) => { const c = Math.cos(a), s = Math.sin(a); w.quad(...[[-0.5, 0.5], [0.5, 0.5], [0.5, -0.5], [-0.5, -0.5]].map(([x, y]) => w.add(p, uv(x + 0.5, y + 0.5), one, [0, 0, 0], [(x * c + y * s) * size, (y * c - x * s) * size, near]))); };
     if (f.sys.length) {

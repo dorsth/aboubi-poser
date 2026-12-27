@@ -5,7 +5,7 @@ import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { clone } from "three/addons/utils/SkeletonUtils.js";
 import { Effects, Blood } from "./effects.js";
 import { Creases, FULL } from "./creases.js";
-import { GameMap, SHADE, heaven } from "./map.js";
+import { GameMap, SHADE, FOG, heaven } from "./map.js";
 
 const V = THREE.Vector3, Q = THREE.Quaternion, M = THREE.Matrix4;
 const ARM = /^(Shoulder|Arm|ForeArm|Wrist|RingFinger|Index|Thumb|Pinkie|Middle)/;
@@ -36,7 +36,7 @@ void main() {
 }`;
 
 // BRDF1_Unity_PBS, the version the game ships with (GGX, linear colors, lights in linear intensity)
-const FRAG = /* glsl */`
+const FRAG = FOG + /* glsl */`
 #include <common>
 #include <packing>
 #include <lights_pars_begin>
@@ -88,7 +88,7 @@ void main() {
     if (texture2D(cutMap, vUv0).r < cut) discard;
   #endif
   #ifdef UNLIT
-    gl_FragColor = vec4(tx.rgb * tint, 1.0);
+    gl_FragColor = vec4(mix(fog.rgb, tx.rgb * tint, clear(distance(vW, cameraPosition))), 1.0);
     #include <colorspace_fragment>
     return;
   #endif
@@ -153,7 +153,7 @@ void main() {
   #ifdef PREMUL
     col -= diff * sh3 * (1.0 - al); al = 1.0 - omr + al * omr;
   #endif
-  gl_FragColor = vec4(col, al);
+  gl_FragColor = vec4(mix(fog.rgb, col, clear(distance(vW, cameraPosition))), al);
   #include <colorspace_fragment>
 }`;
 
@@ -221,8 +221,8 @@ export class Studio {
     this.r.setClearColor(0, 0); this.r.autoClear = false; this.r.shadowMap.autoUpdate = false; this.r.shadowMap.type = THREE.PCFSoftShadowMap;
     this.scene = new THREE.Scene(); this.cam = new THREE.PerspectiveCamera(40, 1, 0.05, 100);
     this.men = []; this.things = []; this.time = 0; this.fxScene = new THREE.Scene(); this.fxMats = {}; this.fxShapes = {};
-    this.shared = { rim: { value: 0 }, amb: { value: [0, 0, 0].map(() => new THREE.Color(0)) }, lightCol: { value: Array.from({ length: MAXL }, () => new V()) }, lightDir: { value: Array.from({ length: MAXL }, () => new V(0, 1, 0)) }, env: { value: null }, envMips: { value: 6 }, envTint: { value: new V() }, side: { value: [new V(), new V()] }, lampPos: { value: Array.from({ length: 6 }, () => new V()) }, lampCol: { value: Array.from({ length: 6 }, () => new V()) }, lampRange: { value: [0, 0, 0, 0, 0, 0] } };
-    this.tex = {}; this.mats = {}; this.glb = {}; this.creases = new Creases(); this.back = null;
+    this.shared = { fog: { value: new THREE.Vector4() }, haze: { value: 0 }, rim: { value: 0 }, amb: { value: [0, 0, 0].map(() => new THREE.Color(0)) }, lightCol: { value: Array.from({ length: MAXL }, () => new V()) }, lightDir: { value: Array.from({ length: MAXL }, () => new V(0, 1, 0)) }, env: { value: null }, envMips: { value: 6 }, envTint: { value: new V() }, side: { value: [new V(), new V()] }, lampPos: { value: Array.from({ length: 6 }, () => new V()) }, lampCol: { value: Array.from({ length: 6 }, () => new V()) }, lampRange: { value: [0, 0, 0, 0, 0, 0] } };
+    this.tex = {}; this.mats = {}; this.glb = {}; this.creases = new Creases(this.shared.fog); this.back = null;
     this.show = new THREE.ShaderMaterial({ vertexShader: FULL, fragmentShader: SHOW, uniforms: { src: { value: null } }, depthTest: false, depthWrite: false, blending: THREE.NoBlending });
   }
   async load(root = "") {
@@ -283,13 +283,15 @@ export class Studio {
   }
   // only a sky behind them, or none. It is turned so that its sun is in the picture from where the camera starts
   async sky(id) {
-    this.wantSky = id; this.skies ||= {}; const dir = this.root + "maps/", k = id ? await (this.skies[id] ||= fetch(dir + id + ".json").then((r) => r.json()).then((d) => heaven(dir, id, { ...d, turn: d.alone ?? 209 }, true)).catch((e) => { delete this.skies[id]; throw e; })) : null; if (this.wantSky === id) this.hang(k?.sky);
+    this.wantSky = id; this.skies ||= {}; const dir = this.root + "maps/", k = id ? await (this.skies[id] ||= fetch(dir + id + ".json").then((r) => r.json()).then((d) => heaven(dir, id, { ...d, turn: d.alone ?? 209 }, true, this.shared)).catch((e) => { delete this.skies[id]; throw e; })) : null; if (this.wantSky === id) this.hang(k?.sky);
   }
   hang(o) { if (this.over) this.scene.remove(this.over); this.over = o; if (o) this.scene.add(o); }
   stand(m) {
     if (m === this.map) return; if (this.map) this.scene.remove(this.map.g, this.map.sky, this.map.sun); this.map = m; this.r.shadowMap.enabled = !!m; this.cam.far = m ? 3000 : 100; this.cam.updateProjectionMatrix();
-    if (m) { this.scene.add(m.g, m.sky, m.sun); this.shared.env.value = m.cube; this.shared.envTint.value.copy(m.tint); }
+    if (m) { this.scene.add(m.g, m.sky, m.sun); this.shared.env.value = m.cube; this.shared.envTint.value.copy(m.tint); } this.mist();
   }
+  // the fog: linear color and thickness. Without any it is that of the map
+  mist(f) { this.shared.haze.value = f ? 1 : 0; this.shared.fog.value.set(...(f || this.map?.d.fog || [0, 0, 0, 0])); }
   // how high the ground is there, against the place they stand at
   ground(x, z, from) { const y = this.map?.ground(x, z, from) ?? 0; return y > -3 ? y : 0; }
   // lights: [direction to the light, linear color]; yaw turns all light around him, power makes it stronger

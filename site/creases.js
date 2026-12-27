@@ -1,9 +1,10 @@
 // The soft shade in corners and folds: the ambient occlusion of Unity's post processing (radius 0.25,
 // strength 0.97, as the game sets it), laid over the finished picture.
 import * as THREE from "three";
+import { FOG } from "./map.js";
 
 export const FULL = `varying vec2 v; void main() { v = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }`;
-const FIND = /* glsl */`
+const FIND = FOG + /* glsl */`
 varying vec2 v; uniform sampler2D dep, nor; uniform mat4 proj, inv; const float R = 0.25, STRENGTH = 0.97; const int N = 20;
 vec3 at(vec2 p, float d) { vec4 q = inv * vec4(vec3(p, d) * 2.0 - 1.0, 1.0); return q.xyz / q.w; }
 void main() {
@@ -16,7 +17,7 @@ void main() {
     vec4 c = proj * vec4(o + s, 1.0); vec2 p = c.xy / c.w * 0.5 + 0.5; float e = texture2D(dep, p).r; if (e >= 1.0) continue;
     vec3 w = at(p, e) - o; ao += max(dot(w, n) + 0.002 * o.z, 0.0) / (dot(w, w) + 1e-4);
   }
-  gl_FragColor = vec4(pow(clamp(ao * R * STRENGTH / float(N), 0.0, 1.0), 0.6), n.xy * 0.5 + 0.5, 1.0);
+  gl_FragColor = vec4(pow(clamp(ao * R * STRENGTH / float(N), 0.0, 1.0), 0.6) * clear(length(o)), n.xy * 0.5 + 0.5, 1.0);
 }`;
 const SOFT = /* glsl */`
 varying vec2 v; uniform sampler2D src; uniform vec2 px;
@@ -30,10 +31,10 @@ void main() {
 const LAY = `varying vec2 v; uniform sampler2D src; void main() { gl_FragColor = vec4(vec3(1.0 - texture2D(src, v).r), 1.0); }`;
 
 export class Creases {
-  constructor() {
+  constructor(fog) {
     const m = (fragmentShader, uniforms, o = {}) => new THREE.ShaderMaterial({ vertexShader: FULL, fragmentShader, uniforms, depthTest: false, depthWrite: false, ...o });
     this.normals = new THREE.MeshNormalMaterial({ side: THREE.DoubleSide }); this.front = new THREE.MeshNormalMaterial(); // walls of a map are not seen from behind
-    this.find = m(FIND, { dep: { value: null }, nor: { value: null }, proj: { value: null }, inv: { value: null } });
+    this.find = m(FIND, { fog, dep: { value: null }, nor: { value: null }, proj: { value: null }, inv: { value: null } });
     this.soft = m(SOFT, { src: { value: null }, px: { value: new THREE.Vector2() } });
     this.lay = m(LAY, { src: { value: null } }, { transparent: true, blending: THREE.CustomBlending, blendSrc: THREE.DstColorFactor, blendDst: THREE.ZeroFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor });
     this.quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2)); this.quad.frustumCulled = false; this.eye = new THREE.Camera(); this.box = new THREE.Vector2();

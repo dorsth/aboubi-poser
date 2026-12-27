@@ -2,15 +2,17 @@ import * as THREE from "three";
 // A map of the game around the characters: its shapes, textures and baked light, its sun with shadows, its sky, fog and water.
 // tools/map.py makes the files. The map is moved so that the place where they stand is at 0, 0, 0
 const V = THREE.Vector3, M = THREE.Matrix4;
-const PARS = /* glsl */`
+// one fog for all that is drawn: its color and how thick it is. Below zero it is the squared kind, which starts later
+export const FOG = `
+uniform vec4 fog;
+float clear(float m) { float d = fog.a * m; return exp(fog.a < 0.0 ? -d * d : -d); }`;
+const PARS = FOG + /* glsl */`
 #include <common>
 #include <packing>
 #include <lights_pars_begin>
 #include <shadowmap_pars_fragment>
-varying vec2 vUv0, vUv1; varying vec3 vW, vN, vP; uniform vec4 fog;
-// below zero the fog is the squared kind, which starts later
-float clear() { float d = fog.a * distance(vW, cameraPosition); return exp(fog.a < 0.0 ? -d * d : -d); }
-vec3 far(vec3 c) { return mix(fog.rgb, c, clear()); }`;
+varying vec2 vUv0, vUv1; varying vec3 vW, vN, vP;
+vec3 far(vec3 c) { return mix(fog.rgb, c, clear(distance(vW, cameraPosition))); }`;
 export const SHADE = /* glsl */`
 float shade() {
   #if NUM_DIR_LIGHT_SHADOWS > 0
@@ -58,10 +60,14 @@ void main() {
   gl_FragColor = vec4(far(col + emit + c.rgb * (tint.r + tint.g + tint.b > 0.0 ? tint : vec3(1.0)) * glow), SEEN);
   #include <colorspace_fragment>
 }`;
-// where the sky is seen: x is mirrored here, and some skies are turned
-const SKY = /* glsl */`
-varying vec3 vW; uniform samplerCube sky; uniform vec3 skyTint; uniform float turn;
-void main() { vec3 d = normalize(vW - cameraPosition); float c = cos(turn), s = sin(turn); gl_FragColor = vec4(textureLod(sky, vec3(-d.x * c + d.z * s, d.y, d.x * s + d.z * c), 0.0).rgb * skyTint, 1.0); }`;
+// where the sky is seen: x is mirrored here, and some skies are turned. The fog of a map leaves its sky clear, as in the game. Fog that was set (haze) hides it too, most at the horizon
+const SKY = FOG + /* glsl */`
+varying vec3 vW; uniform samplerCube sky; uniform vec3 skyTint; uniform float turn, haze;
+void main() {
+  vec3 d = normalize(vW - cameraPosition); float c = cos(turn), s = sin(turn);
+  vec3 up = textureLod(sky, vec3(-d.x * c + d.z * s, d.y, d.x * s + d.z * c), 0.0).rgb * skyTint;
+  gl_FragColor = vec4(mix(fog.rgb, up, haze > 0.0 ? clear(6.0 / (abs(d.y) + 0.03)) : 1.0), 1.0);
+}`;
 // flat water: only the sun shines on it, as in the game. The game adds its two wave pictures without turning them into directions first, so this does too
 const SEA = PARS + SHADE + /* glsl */`
 uniform sampler2D map; uniform vec3 tint, sunCol, sunDir, sh[4]; uniform vec4 sea;
@@ -80,7 +86,7 @@ void main() {
   vec3 b = (texture2D(bump, t.xy).rgb + texture2D(bump, t.wz).rgb) - 1.0, e = normalize(cameraPosition - vW);
   float f = texture2D(fresnel, vec2(dot(vec3(-e.x, e.z, e.y), b))).r;
   vec2 uv = vC.xy / vC.w * 0.5 + 0.5 + vec2(-b.x, b.y) * bend / vC.w;
-  vec3 c = texture2D(mirror, vec2(uv.x, 1.0 - uv.y)).rgb * f; float k = clear();
+  vec3 c = texture2D(mirror, vec2(uv.x, 1.0 - uv.y)).rgb * f; float k = clear(distance(vW, cameraPosition));
   gl_FragColor = vec4(c * k + fog.rgb * (1.0 - k), (1.0 - f) * under * k);
 }`;
 const loader = new THREE.TextureLoader();
@@ -96,11 +102,11 @@ async function unpack(r, parts) {
   return out;
 }
 // the sky of a map, also used alone behind them. Without the sky pictures it is one color
-export async function heaven(dir, id, d, packs) {
+export async function heaven(dir, id, d, packs, { fog, haze }) {
   const one = () => { const c = document.createElement("canvas"), g = c.getContext("2d"); c.width = c.height = 4; g.fillStyle = d.plain; g.fillRect(0, 0, 4, 4); const t = new THREE.CubeTexture(Array(6).fill(c)); t.needsUpdate = true; return t; };
   const cube = packs ? await new THREE.CubeTextureLoader().loadAsync([0, 1, 2, 3, 4, 5].map((i) => `${dir}${id}-sky${i}.webp`)) : one(); cube.colorSpace = THREE.SRGBColorSpace; cube.generateMipmaps = true; cube.minFilter = THREE.LinearMipmapLinearFilter;
-  const tint = new V(...d.sky), sky = new THREE.Mesh(new THREE.BoxGeometry(100, 100, 100), new THREE.ShaderMaterial({ vertexShader: "varying vec3 vW; void main() { vW = (modelMatrix * vec4(position, 1.0)).xyz; gl_Position = (projectionMatrix * viewMatrix * vec4(vW, 1.0)).xyww; }", fragmentShader: SKY, side: THREE.BackSide, depthTest: false, depthWrite: false, uniforms: { sky: { value: cube }, skyTint: { value: tint }, turn: { value: d.turn * Math.PI / 180 } } }));
-  sky.renderOrder = -1; sky.frustumCulled = false; sky.layers.set(2); return { cube, tint, sky };
+  const tint = new V(...d.sky), sky = new THREE.Mesh(new THREE.BoxGeometry(100, 100, 100), new THREE.ShaderMaterial({ vertexShader: "varying vec3 vW; void main() { vW = (modelMatrix * vec4(position, 1.0)).xyz; gl_Position = (projectionMatrix * viewMatrix * vec4(vW, 1.0)).xyww; }", fragmentShader: SKY, side: THREE.BackSide, depthTest: false, depthWrite: false, uniforms: { fog, haze, sky: { value: cube }, skyTint: { value: tint }, turn: { value: d.turn * Math.PI / 180 } } }));
+  sky.renderOrder = -1; sky.frustumCulled = false; sky.layers.set(2); sky.userData.plain = d.plain; return { cube, tint, sky };
 }
 // leaves and fences in the picture that the shadows in the corners are made from
 const CUT = "uniform sampler2D map; uniform float cut; varying vec2 vUv0; varying vec3 vN; void main() { if (texture2D(map, vUv0).a < cut) discard; gl_FragColor = vec4(normalize(mat3(viewMatrix) * vN) * (gl_FrontFacing ? 0.5 : -0.5) + 0.5, 1.0); }";
@@ -110,8 +116,8 @@ export class GameMap {
     const dir = this.s.root + "maps/", d = this.d = await fetch(dir + this.id + ".json").then((r) => r.json()), bin = await fetch(dir + this.id + (d.pack ? ".pack" : ".bin")).then((r) => { if (!r.ok) throw Error(r.status); return d.pack ? unpack(r, d.parts) : r.arrayBuffer(); });
     const pic = async (f, srgb) => { const t = await loader.loadAsync(dir + f); t.flipY = false; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; if (srgb) t.colorSpace = THREE.SRGBColorSpace; return t; };
     const lights = Object.fromEntries(await Promise.all(Object.entries(d.lights).map(async ([k, [f, r]]) => [k, [await pic(f), r]]))), black = new THREE.DataTexture(new Uint8Array([0, 0, 0, 255]), 1, 1); black.needsUpdate = true; const white = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1); white.needsUpdate = true;
-    Object.assign(this, await heaven(dir, this.id, d, this.s.packs));
-    const fog = { value: new THREE.Vector4(...d.fog) }, sun = new V(...d.sun.dir), own = (u) => Object.assign(THREE.UniformsUtils.clone(THREE.UniformsLib.lights), { fog, ...u }), round = d.round ? new V(...d.round) : d.spots.length ? d.spots.reduce((a, x) => a.add(new V(...x.sh[0])), new V()).divideScalar(d.spots.length) : new V();
+    Object.assign(this, await heaven(dir, this.id, d, this.s.packs, this.s.shared));
+    const { fog } = this.s.shared, sun = new V(...d.sun.dir), own = (u) => Object.assign(THREE.UniformsUtils.clone(THREE.UniformsLib.lights), { fog, ...u }), round = d.round ? new V(...d.round) : d.spots.length ? d.spots.reduce((a, x) => a.add(new V(...x.sh[0])), new V()).divideScalar(d.spots.length) : new V();
     this.walls = await Promise.all(d.parts.map(async (p) => {
       const g = new THREE.BufferGeometry(), over = p.sea || p.soft, b = new THREE.InterleavedBuffer(new Float32Array(bin, p.v[0] * 4, p.v[1] * 10), 10), [light, r] = lights[p.light] || [black, 0];
       for (const [n, w, o] of [["position", 3, 0], ["normal", 3, 3], ["uv", 2, 6], ["uv1", 2, 8]]) g.setAttribute(n, new THREE.InterleavedBufferAttribute(b, w, o)); g.setIndex(new THREE.BufferAttribute(new Uint32Array(bin, p.i[0] * 4, p.i[1]), 1));
@@ -131,8 +137,8 @@ export class GameMap {
   }
   // at: the place on the map where they stand
   place(at) { this.at.set(...at); this.g.position.copy(this.at).negate(); }
-  // the light that reaches somebody who stands there, from the nearest place it was measured
-  light() { const t = new V(), x = this.d.spots.reduce((a, b) => t.set(...b.at).distanceTo(this.at) < t.set(...a.at).distanceTo(this.at) ? b : a).sh, [c, y, z, w] = x, k = (f) => c.map((v, i) => Math.max(0, v + f * y[i])); return { amb: [k(1), k(0), k(-1)], side: [w, z], lights: [[this.d.sun.dir, this.d.sun.color]] }; }
+  // the light that reaches somebody who stands there, from the nearest place it was measured. Places without any light are inside a wall
+  light() { const t = new V(), lit = this.d.spots.filter((x) => x.sh[0][0] + x.sh[0][1] + x.sh[0][2] > 0.02), x = (lit.length ? lit : this.d.spots).reduce((a, b) => t.set(...b.at).distanceTo(this.at) < t.set(...a.at).distanceTo(this.at) ? b : a).sh, [c, y, z, w] = x, k = (f) => c.map((v, i) => Math.max(0, v + f * y[i])); return { amb: [k(1), k(0), k(-1)], side: [w, z], lights: [[this.d.sun.dir, this.d.sun.color]] }; }
   // how high the ground is at x, z, not looking higher than from
   ground(x, z, from = 1) {
     const a = this.tri, { x: X, y: Y, z: Z } = this.at; x += X; z += Z; let best = null;

@@ -17,7 +17,7 @@ const partName = (b) => b === "weapon" ? "Weapon" : b === "weaponLeft" ? "Left w
 
 // one character, and the whole picture
 const MAN = { suit: "jumpsuit", hat: null, smoke: "cigarette", gun: null, two: false, shoot: false, since: 0.01, fume: true, pose: "stand", aim: 0, parts: {}, guns: {}, limp: null, at: [0, 0, 0], turn: 0 };
-const START = { men: [MAN], who: 0, things: [], cam: { p: [2.75, 1.85, 4.87], t: [0, 1.12, 0], f: 30 }, bg: null, map: null, sky: null, night: false, sun: 0, bright: 1, rim: 0, size: 0 };
+const START = { men: [MAN], who: 0, things: [], cam: { p: [2.75, 1.85, 4.87], t: [0, 1.12, 0], f: 30 }, bg: null, map: null, sky: null, night: false, sun: 0, bright: 1, rim: 0, fog: { on: false, much: 0.5, tone: null }, size: 0 };
 // the maps there are, with a good place to stand and to look from
 const MAPS = { "pigfarm-00": { name: "Pig farm", at: [0, 0.12, 10] }, "adobe-00": { name: "Adobe", at: [11, 2.96, 18] }, "garden-00": { name: "Garden", at: [-3, 0.5, 0.5] }, "lostcity-00": { name: "Lost City", at: [-17, -9.26, -10] }, "autobahn-00": { name: "Autobahn", at: [7.5, 0.03, -17] }, "backrooms-00": { name: "Backrooms", at: [21.5, 0, -6.5] }, "aquatic-00": { name: "Aquatic", at: [7.5, 5.17, 11] }, "westvillage-04": { name: "West Village", at: [-13.5, -1.79, 14.5] }, "adobe-02": { name: "Adobe 2", at: [33.7, 36.72, 29.04] }, "arena-00": { name: "Arena", at: [-1.99, -0.16, 2.58] }, "barren-00": { name: "Barren", at: [105.46, 14.48, 12.46] }, "basket-00": { name: "Basket", at: [-10.24, -1.21, -0.85] }, "bazaar-00": { name: "Bazaar", at: [23.55, 11, 17.24] }, "bazaar-marketplace": { name: "Bazaar Marketplace", at: [-105.73, 40.39, -22.19] }, "chateaux-06-nograss": { name: "Chateaux", at: [14.68, 1.58, -7.22] }, "dragonfly-abduction": { name: "Dragonfly Abduction", at: [11.4, 7.82, 0] }, "dragonfly-crusher": { name: "Dragonfly Crusher", at: [-6, 0, -10] }, "dragonfly-fracture": { name: "Dragonfly Fracture", at: [11.9, 0, 6.94] }, "dragonfly-helicopter": { name: "Dragonfly Helicopter", at: [-20, 17.75, 1.6] }, "dragonfly-shrine": { name: "Dragonfly Shrine", at: [7.6, 4.21, 7.69] }, "dragonfly-streets": { name: "Dragonfly Streets", at: [0, -0.2, 3.6] }, "dragonfly-xanthate": { name: "Dragonfly Xanthate", at: [-5.25, 2, 7.75] }, "fortinayt-02": { name: "Fortinayt", at: [-18.18, 0, -2.46] }, "garden-02": { name: "Garden 2", at: [-24.94, 0, 2.99] }, "hinterland-00": { name: "Hinterland", at: [15.64, 1.38, 5.73] }, "hk-03": { name: "HK", at: [10.91, -0.06, -8.64] }, "ice-01": { name: "Ice", at: [-28.37, -10.73, 7.35] }, "impasse01": { name: "Impasse", at: [0.85, -0.16, 6.47] }, "neo-arena-00": { name: "Neo Arena", at: [0.41, 0, 11.44] }, "neo-arena-01": { name: "Neo Arena 1", at: [-3.63, 0.15, -14.63] }, "parking": { name: "Parking", at: [10.85, 0, -7.05] }, "plagetymoes-00": { name: "Plage Tymoes", at: [14.39, 3.56, 3.08] }, "jf-poolrooms-01": { name: "Poolrooms", at: [-1.56, 34.65, 17.82] }, "reeperbahn-00": { name: "Reeperbahn", at: [-2.51, -0.07, -15.79] }, "republic-00": { name: "Republic", at: [-11.04, 0, 4.66] }, "jf-space": { name: "Space", at: [3.77, 63.24, 77.78] }, "stlucia-00": { name: "St Lucia", at: [-2.1, 4.66, -0.19] }, "stadium-00": { name: "Stadium", at: [9.5, 2.83, 4.14] }, "thesameplace-00": { name: "The Same Place", at: [1.61, 0, -2.27] }, "valhalla-03": { name: "Valhalla", at: [-7.51, 0.25, -12.41] } };
 // skies to use without a map, by the map they come from
@@ -44,9 +44,12 @@ document.addEventListener("visibilitychange", draw);
 const smokes = () => s.men.some((m) => m.fume && item(m.smoke)?.smoke);
 
 // ---- the state on him
+// fog needs a map or a sky behind him to fade. Until a tone is picked it has the color of that sky
+const foggy = () => s.map || s.sky, tone = () => s.fog.tone || (S.map?.sky || S.over)?.userData.plain || "#9a9a9a";
 // plain: the game's own light, whatever the sliders say
 function light(plain) {
   const sun = plain ? 0 : s.sun, power = plain ? 1 : s.bright; S.shared.rim.value = plain ? 0 : s.rim;
+  S.mist(!plain && foggy() && s.fog.on ? [...new THREE.Color(tone()).toArray(), -0.1 * s.fog.much ** 1.3] : null); if ($("tone")) $("tone").value = tone();
   if (S.map) {
     const l = S.map.light(), [dir, color] = l.lights[0]; if (!sun) return S.light({ ...l, power });
     // turned, the sun no longer fits the shadows of the map, so it goes in a place that has none. A map without a sun gets part of its own soft light from that side
@@ -394,6 +397,10 @@ function background() {
   const out = [el("h2", {}, "Light")]; if (!s.map) out.push(row([["Day", false], ["Night", true]], s.night, (v) => set({ night: v })));
   const lamps = [slide("Direction", -180, 180, s.sun, (v, n) => set({ sun: v }, n), 5), slide("Intensity", 0, 2, s.bright, (v, n) => set({ bright: v }, n), 0.05), slide("Rim light", 0, 2, s.rim, (v, n) => set({ rim: v }, n), 0.05)]; for (const l of lamps) l.addEventListener("change", () => show(true)); out.push(...lamps);
   if (s.sun || s.bright !== 1 || s.rim) out.push(el("button", { className: "wide", onclick: () => { set({ sun: 0, bright: 1, rim: 0 }); show(true); } }, "Put light back"));
+  if (foggy()) {
+    const fog = (change, join) => set({ fog: { ...s.fog, ...change } }, join), on = el("input", { type: "checkbox", checked: s.fog.on }); on.onchange = () => { fog({ on: on.checked }); show(true); }; out.push(el("label", { className: "switch" }, "Fog", on));
+    if (s.fog.on) { const pickTone = el("input", { id: "tone", type: "color", value: tone() }); pickTone.oninput = () => fog({ tone: pickTone.value }, "fog tone"); pickTone.onchange = () => { set.join = null; }; out.push(slide("Fog intensity", 0, 1, s.fog.much, (v, n) => fog({ much: v }, n), 0.05), el("label", { className: "part line" }, el("span", {}, "Fog tone"), pickTone)); }
+  }
   out.push(el("h2", {}, "Background"), back);
   if (s.map) out.push(el("button", { className: "wide" + (going ? " on" : ""), onclick: () => { going = !going; pick(null); show(true); } }, "Stand somewhere else"));
   out.push(q, ...cards("Maps", Object.entries(MAPS).map(([id, m]) => [id, m.name]), 8, s.map?.id, "", (id) => put({ map: { id, at: MAPS[id].at } })));
