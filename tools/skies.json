@@ -1,0 +1,22 @@
+[
+{"id": "sky-aboveday", "name": "Above the clouds", "turn": 0, "mat": ["sharedassets292.assets", 139248, 824]},
+{"id": "sky-peakclear", "name": "Clear blue", "turn": 209, "mat": ["sharedassets233.assets", 140504, 224], "cube": ["sharedassets233.assets", 353768, 232]},
+{"id": "sky-epichigh", "name": "Blue clouds", "turn": 209, "mat": ["sharedassets263.assets", 139784, 228], "cube": ["sharedassets263.assets", 291464, 232]},
+{"id": "sky-pink", "name": "Pink", "turn": 209, "mat": ["sharedassets266.assets", 139128, 636], "cube": ["sharedassets266.assets", 162664, 240]},
+{"id": "sky-mammatussunset", "name": "Golden clouds", "turn": 209, "mat": ["sharedassets110.assets", 139008, 636], "cube": ["sharedassets110.assets", 140448, 240]},
+{"id": "sky-deepstorm", "name": "Red storm", "turn": 209, "mat": ["sharedassets285.assets", 139040, 200], "cube": ["sharedassets117.assets", 140376, 244]},
+{"id": "sky-skycross", "name": "Yellow sunset", "turn": 10, "mat": ["sharedassets199.assets", 139520, 548], "cube": ["sharedassets199.assets", 229464, 220]},
+{"id": "sky-planet", "name": "Planet", "turn": 225, "mat": ["sharedassets212.assets", 140256, 628], "cube": ["sharedassets212.assets", 1032736, 248]},
+{"id": "sky-nebula", "name": "Nebula", "turn": 330, "mat": ["sharedassets309.assets", 139088, 424]},
+{"id": "sky-moonburst", "name": "Moonlight", "turn": 209, "mat": ["sharedassets314.assets", 140976, 200], "cube": ["sharedassets246.assets", 698800, 244]},
+{"id": "sky-moonlow", "name": "Blue night", "turn": 209, "mat": ["sharedassets211.assets", 139248, 232], "cube": ["sharedassets211.assets", 139648, 236]},
+{"id": "sky-skyglow", "name": "Green night", "turn": 209, "mat": ["sharedassets119.assets", 139152, 236], "cube": ["sharedassets119.assets", 140032, 244]},
+{"id": "sky-stormymid", "name": "Thunderclouds", "turn": 225, "mat": ["sharedassets280.assets", 139136, 232], "cube": ["sharedassets280.assets", 139736, 240]},
+{"id": "sky-horizonrich", "name": "Sun rays", "turn": 209, "mat": ["sharedassets215.assets", 139536, 232], "cube": ["sharedassets158.assets", 248056, 236]},
+{"id": "sky-mammatusdark", "name": "Cloud ceiling", "turn": 209, "mat": ["sharedassets107.assets", 139232, 636], "cube": ["sharedassets107.assets", 171008, 240]},
+{"id": "sky-warmrain", "name": "Rain clouds", "turn": 209, "mat": ["sharedassets3.assets", 141568, 648], "cube": ["sharedassets3.assets", 1597920, 256]},
+{"id": "sky-stormycumulus", "name": "Beige clouds", "turn": 209, "mat": ["sharedassets317.assets", 139584, 196], "cube": ["sharedassets85.assets", 142056, 240]},
+{"id": "sky-cedar", "name": "Pale green", "turn": 209, "mat": ["sharedassets66.assets", 139728, 192], "cube": ["sharedassets66.assets", 525680, 228]},
+{"id": "sky-snow", "name": "Cold haze", "turn": 209, "mat": ["sharedassets165.assets", 139088, 640], "cube": ["sharedassets165.assets", 153384, 244]},
+{"id": "sky-cloudslayer", "name": "Evening clouds", "turn": 209, "mat": ["sharedassets156.assets", 140616, 232], "cube": ["sharedassets156.assets", 273096, 240]}
+]

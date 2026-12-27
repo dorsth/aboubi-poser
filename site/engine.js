@@ -283,7 +283,7 @@ export class Studio {
   }
   // only a sky behind them, or none. It is turned so that its sun is in the picture from where the camera starts
   async sky(id) {
-    this.wantSky = id; this.skies ||= {}; const dir = this.root + "maps/", k = id ? await (this.skies[id] ||= fetch(dir + id + ".json").then((r) => r.json()).then((d) => heaven(dir, id, { ...d, turn: 209 }, true)).catch((e) => { delete this.skies[id]; throw e; })) : null; if (this.wantSky === id) this.hang(k?.sky);
+    this.wantSky = id; this.skies ||= {}; const dir = this.root + "maps/", k = id ? await (this.skies[id] ||= fetch(dir + id + ".json").then((r) => r.json()).then((d) => heaven(dir, id, { ...d, turn: d.alone ?? 209 }, true)).catch((e) => { delete this.skies[id]; throw e; })) : null; if (this.wantSky === id) this.hang(k?.sky);
   }
   hang(o) { if (this.over) this.scene.remove(this.over); this.over = o; if (o) this.scene.add(o); }
   stand(m) {

@@ -7,8 +7,10 @@ const PARS = /* glsl */`
 #include <packing>
 #include <lights_pars_begin>
 #include <shadowmap_pars_fragment>
-varying vec2 vUv0, vUv1; varying vec3 vW, vN; uniform vec4 fog;
-vec3 far(vec3 c) { return mix(fog.rgb, c, exp(-fog.a * distance(vW, cameraPosition))); }`;
+varying vec2 vUv0, vUv1; varying vec3 vW, vN, vP; uniform vec4 fog;
+// below zero the fog is the squared kind, which starts later
+float clear() { float d = fog.a * distance(vW, cameraPosition); return exp(fog.a < 0.0 ? -d * d : -d); }
+vec3 far(vec3 c) { return mix(fog.rgb, c, clear()); }`;
 export const SHADE = /* glsl */`
 float shade() {
   #if NUM_DIR_LIGHT_SHADOWS > 0
@@ -23,7 +25,7 @@ const VERT = /* glsl */`
 #ifndef USE_UV1
 attribute vec2 uv1;
 #endif
-varying vec2 vUv0, vUv1; varying vec3 vW, vN;
+varying vec2 vUv0, vUv1; varying vec3 vW, vN, vP;
 void main() {
   vUv0 = uv; vUv1 = uv1;
   #include <beginnormal_vertex>
@@ -32,14 +34,20 @@ void main() {
   #include <project_vertex>
   #include <worldpos_vertex>
   #include <shadowmap_vertex>
-  vW = (modelMatrix * vec4(transformed, 1.0)).xyz; vN = normal;
+  vW = (modelMatrix * vec4(transformed, 1.0)).xyz; vN = normal; vP = position;
 }`;
 // Unity's Standard shader for a surface that is neither metal nor smooth, as all of them are here
 const WALL = PARS + SHADE + /* glsl */`
-uniform sampler2D map, light; uniform float range, cut, glow; uniform vec3 tint, emit, sunCol, sunDir, round, sh[4];
+uniform sampler2D map, light; uniform float range, cut, glow; uniform vec2 tile; uniform sampler2D top, under; uniform vec3 tint, emit, sunCol, sunDir, round, sh[4];
 float p5(float x) { float a = 1.0 - x; return a * a * a * a * a; }
 void main() {
-  vec4 c = texture2D(map, vUv0); if (c.a < cut) discard;
+  #ifdef TRI
+    // rock and sand: a picture for the top, the sides and below, laid on by where it is on the map
+    vec3 q = normalize(vN) * vec3(-1.0, 1.0, 1.0), s = sign(q), w = pow(abs(q), vec3(tile.y)), p = vP * vec3(-1.0, 1.0, 1.0) * tile.x; w /= w.x + w.y + w.z + 0.00001;
+    vec4 c = vec4(texture2D(map, vec2(p.z * s.x, -p.y)).rgb * w.x + texture2D(map, vec2(-p.x * s.z, -p.y)).rgb * w.z + (s.y > 0.0 ? texture2D(top, vec2(p.x, -p.z)).rgb : texture2D(under, vec2(-p.x, -p.z)).rgb) * w.y, 1.0);
+  #else
+    vec4 c = texture2D(map, vUv0); if (c.a < cut) discard;
+  #endif
   vec3 N = normalize(vN), V = normalize(cameraPosition - vW), H = normalize(sunDir + V), base = c.rgb * tint, baked = texture2D(light, vUv1).rgb; baked *= baked * range;
   #ifdef PROBE
     baked = max(sh[0] + sh[1] * N.y + sh[2] * N.z + sh[3] * N.x, 0.0);
@@ -47,7 +55,7 @@ void main() {
   float nl = max(dot(N, sunDir), 0.0), nv = abs(dot(N, V)), lh = max(dot(sunDir, H), 0.0), fd = 0.5 + 2.0 * lh * lh;
   vec3 col = base * 0.96 * baked + 0.02 * round;
   if (nl > 0.0) col += (base * 0.96 * (1.0 + (fd - 1.0) * p5(nl)) * (1.0 + (fd - 1.0) * p5(nv)) + 0.5 * (0.04 + 0.96 * p5(lh))) * nl * sunCol * shade();
-  gl_FragColor = vec4(far(col + emit + c.rgb * (tint.r + tint.g + tint.b > 0.0 ? tint : vec3(1.0)) * glow), 1.0);
+  gl_FragColor = vec4(far(col + emit + c.rgb * (tint.r + tint.g + tint.b > 0.0 ? tint : vec3(1.0)) * glow), SEEN);
   #include <colorspace_fragment>
 }`;
 // where the sky is seen: x is mirrored here, and some skies are turned
@@ -72,10 +80,21 @@ void main() {
   vec3 b = (texture2D(bump, t.xy).rgb + texture2D(bump, t.wz).rgb) - 1.0, e = normalize(cameraPosition - vW);
   float f = texture2D(fresnel, vec2(dot(vec3(-e.x, e.z, e.y), b))).r;
   vec2 uv = vC.xy / vC.w * 0.5 + 0.5 + vec2(-b.x, b.y) * bend / vC.w;
-  vec3 c = texture2D(mirror, vec2(uv.x, 1.0 - uv.y)).rgb * f; float k = exp(-fog.a * distance(vW, cameraPosition));
+  vec3 c = texture2D(mirror, vec2(uv.x, 1.0 - uv.y)).rgb * f; float k = clear();
   gl_FragColor = vec4(c * k + fog.rgb * (1.0 - k), (1.0 - f) * under * k);
 }`;
 const loader = new THREE.TextureLoader();
+// the shapes as tools/pack.py made them small, back to ten numbers for each corner and then the triangles
+async function unpack(r, parts) {
+  const b = new Uint8Array(await new Response(r.body.pipeThrough(new DecompressionStream("gzip"))).arrayBuffer()), size = Math.max(...parts.map((p) => p.i[0] + p.i[1])), out = new ArrayBuffer(size * 4), f = new Float32Array(out), n = new Uint32Array(out); let at = 0;
+  for (const { v: [o, c], i: [s, m] } of parts) {
+    for (const k of [0, 1, 2, 6, 7]) { for (let i = 0; i < c; i++) n[o + i * 10 + k] = b[at + i] | b[at + c + i] << 8 | b[at + 2 * c + i] << 16 | b[at + 3 * c + i] << 24; at += 4 * c; }
+    for (const k of [3, 4, 5]) { for (let i = 0; i < c; i++) f[o + i * 10 + k] = (b[at + i] << 24 >> 24) / 127; at += c; }
+    for (const k of [8, 9]) { for (let i = 0; i < c; i++) f[o + i * 10 + k] = (b[at + i] | b[at + c + i] << 8) / 65535; at += 2 * c; }
+    let last = 0; for (let i = 0; i < m; i++) n[s + i] = last = last + (b[at + i] | b[at + m + i] << 8 | b[at + 2 * m + i] << 16 | b[at + 3 * m + i] << 24) | 0; at += 4 * m;
+  }
+  return out;
+}
 // the sky of a map, also used alone behind them. Without the sky pictures it is one color
 export async function heaven(dir, id, d, packs) {
   const one = () => { const c = document.createElement("canvas"), g = c.getContext("2d"); c.width = c.height = 4; g.fillStyle = d.plain; g.fillRect(0, 0, 4, 4); const t = new THREE.CubeTexture(Array(6).fill(c)); t.needsUpdate = true; return t; };
@@ -88,16 +107,16 @@ const CUT = "uniform sampler2D map; uniform float cut; varying vec2 vUv0; varyin
 export class GameMap {
   constructor(studio, id) { this.s = studio; this.id = id; this.g = new THREE.Group(); this.at = new V(); }
   async load() {
-    const dir = this.s.root + "maps/", [d, bin] = await Promise.all([fetch(dir + this.id + ".json").then((r) => r.json()), fetch(dir + this.id + ".bin").then((r) => r.arrayBuffer())]); this.d = d;
+    const dir = this.s.root + "maps/", d = this.d = await fetch(dir + this.id + ".json").then((r) => r.json()), bin = await fetch(dir + this.id + (d.pack ? ".pack" : ".bin")).then((r) => { if (!r.ok) throw Error(r.status); return d.pack ? unpack(r, d.parts) : r.arrayBuffer(); });
     const pic = async (f, srgb) => { const t = await loader.loadAsync(dir + f); t.flipY = false; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; if (srgb) t.colorSpace = THREE.SRGBColorSpace; return t; };
     const lights = Object.fromEntries(await Promise.all(Object.entries(d.lights).map(async ([k, [f, r]]) => [k, [await pic(f), r]]))), black = new THREE.DataTexture(new Uint8Array([0, 0, 0, 255]), 1, 1); black.needsUpdate = true; const white = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1); white.needsUpdate = true;
     Object.assign(this, await heaven(dir, this.id, d, this.s.packs));
-    const fog = { value: new THREE.Vector4(...d.fog) }, sun = new V(...d.sun.dir), own = (u) => Object.assign(THREE.UniformsUtils.clone(THREE.UniformsLib.lights), { fog, ...u }), round = d.spots.length ? d.spots.reduce((a, x) => a.add(new V(...x.sh[0])), new V()).divideScalar(d.spots.length) : new V();
+    const fog = { value: new THREE.Vector4(...d.fog) }, sun = new V(...d.sun.dir), own = (u) => Object.assign(THREE.UniformsUtils.clone(THREE.UniformsLib.lights), { fog, ...u }), round = d.round ? new V(...d.round) : d.spots.length ? d.spots.reduce((a, x) => a.add(new V(...x.sh[0])), new V()).divideScalar(d.spots.length) : new V();
     this.walls = await Promise.all(d.parts.map(async (p) => {
-      const g = new THREE.BufferGeometry(), b = new THREE.InterleavedBuffer(new Float32Array(bin, p.v[0] * 4, p.v[1] * 10), 10), [light, r] = lights[p.light] || [black, 0];
+      const g = new THREE.BufferGeometry(), over = p.sea || p.soft, b = new THREE.InterleavedBuffer(new Float32Array(bin, p.v[0] * 4, p.v[1] * 10), 10), [light, r] = lights[p.light] || [black, 0];
       for (const [n, w, o] of [["position", 3, 0], ["normal", 3, 3], ["uv", 2, 6], ["uv1", 2, 8]]) g.setAttribute(n, new THREE.InterleavedBufferAttribute(b, w, o)); g.setIndex(new THREE.BufferAttribute(new Uint32Array(bin, p.i[0] * 4, p.i[1]), 1));
-      const sh = { value: (p.sh || d.spots[0]?.sh || [[0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0]]).map((x) => new V(...x)) }, set = p.sea ? { fragmentShader: SEA, transparent: true, depthWrite: false } : { fragmentShader: WALL, defines: p.sh ? { PROBE: 1 } : {}, side: p.both ? THREE.DoubleSide : THREE.FrontSide };
-      const m = new THREE.Mesh(g, new THREE.ShaderMaterial({ vertexShader: VERT, ...set, lights: true, shadowSide: THREE.DoubleSide, uniforms: own({ sh, sea: { value: new THREE.Vector4(...(p.sea?.size || [0, 0]), p.sea?.alpha, 0) }, cut: { value: p.cut || 0 }, glow: { value: p.glow || 0 },  map: { value: p.map ? await pic(p.map, true) : white }, light: { value: light }, range: { value: r }, tint: { value: new V(...(p.color || [1, 1, 1])) }, emit: { value: new V(...(p.emit || [0, 0, 0])) }, sunCol: { value: new V(...d.sun.color) }, sunDir: { value: sun }, round: { value: p.flat ? new V() : round } }) })); m.castShadow = !p.sea; m.receiveShadow = true; if (p.sea) m.layers.set(4); if (p.cut) m.layers.set(2); if (p.cut) m.customDepthMaterial = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, map: m.material.uniforms.map.value, alphaTest: p.cut, side: THREE.DoubleSide }); if (p.cut) m.userData.flat = new THREE.ShaderMaterial({ vertexShader: VERT, fragmentShader: CUT, side: m.material.side, uniforms: m.material.uniforms }); this.g.add(m); return m;
+      const sh = { value: (p.sh || d.spots[0]?.sh || [[0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0]]).map((x) => new V(...x)) }, set = p.sea ? { fragmentShader: SEA, transparent: true, depthWrite: false } : { fragmentShader: WALL, defines: { SEEN: p.soft ? "c.a" : "1.0", ...(p.sh && { PROBE: 1 }), ...(p.tri && { TRI: 1 }) }, side: p.both ? THREE.DoubleSide : THREE.FrontSide, ...(p.soft && { transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }) };
+      const m = new THREE.Mesh(g, new THREE.ShaderMaterial({ vertexShader: VERT, ...set, lights: true, shadowSide: THREE.DoubleSide, uniforms: own({ sh, sea: { value: new THREE.Vector4(...(p.sea?.size || [0, 0]), p.sea?.alpha, 0) }, cut: { value: p.cut || 0 }, glow: { value: p.glow || 0 },  map: { value: p.map || p.tri ? await pic(p.map || p.tri[1], true) : white }, top: { value: p.tri ? await pic(p.tri[0], true) : white }, under: { value: p.tri ? await pic(p.tri[2], true) : white }, tile: { value: new THREE.Vector2(...(p.tile || [1, 1])) }, light: { value: light }, range: { value: r }, tint: { value: new V(...(p.color || [1, 1, 1])) }, emit: { value: new V(...(p.emit || [0, 0, 0])) }, sunCol: { value: new V(...d.sun.color) }, sunDir: { value: sun }, round: { value: p.flat ? new V() : round } }) })); m.castShadow = !over; m.receiveShadow = true; if (over) m.layers.set(4); if (p.cut) m.layers.set(2); if (p.cut) m.customDepthMaterial = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, map: m.material.uniforms.map.value, alphaTest: p.cut, side: THREE.DoubleSide }); if (p.cut) m.userData.flat = new THREE.ShaderMaterial({ vertexShader: VERT, fragmentShader: CUT, side: m.material.side, uniforms: m.material.uniforms }); this.g.add(m); return m;
     }));
     if (d.water) {
       const [bump, fresnel] = await Promise.all([pic(d.water.bump), pic(d.water.fresnel)]); fresnel.wrapS = fresnel.wrapT = THREE.ClampToEdgeWrapping; this.mirror = new THREE.WebGLRenderTarget(512, 512, { type: THREE.HalfFloatType });

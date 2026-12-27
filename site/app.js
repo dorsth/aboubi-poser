@@ -12,18 +12,18 @@ const SIZES = [["1280 × 720", 1280, 720], ["1920 × 1080", 1920, 1080], ["1080 
 const POSES = { stand: ["Stand", "idle", 0, "stand"], walk: ["Walk", "walk", 0.2, "stand"], run: ["Run", "run", 0.2, "stand"], jump: ["Jump", "jump", 0.89, "stand"], crouch: ["Crouch", "crouch", 0, "crouch"], sneak: ["Crouch walk", "crouchWalk", 0.2, "crouch"], slide: ["Slide", "slide", 0, "slide"],
   leanR: ["Lean right", "leanRight", 0, "stand"], leanL: ["Lean left", "leanLeft", 0, "stand"], leanRC: ["Low lean right", "leanRightCrouch", 0, "crouch"], leanLC: ["Low lean left", "leanLeftCrouch", 0, "crouch"], finger: ["Finger pistol", "idle", 0, "stand"] };
 const VIEWS = { Front: [0, 5], Side: [-90, 3], Back: [180, 8], Face: [20, 4, true] };
-const PART = { Hips: "Hips", Torso: "Chest", Neck: "Neck", Head: "Head", Shoulder: "shoulder", Arm: "upper arm", ForeArm: "forearm", Wrist: "hand", Leg: "thigh", Shin: "shin", Foot: "foot" };
+const PART = { Hips: "Hips", Torso: "Chest", Neck: "Neck", Head: "Head", Shoulder: "shoulder", Arm: "upper arm", ForeArm: "forearm", Wrist: "hand", Leg: "thigh", Shin: "shin", Foot: "foot", Index_1: "index finger", Index_2: "index finger, tip", MiddleFinger_1: "middle finger", MiddleFinger_2: "middle finger, tip", Pinkie_1: "little finger", Pinkie_2: "little finger, tip", RingFinger_1: "ring finger", RingFinger_2: "ring finger, tip", Thumb_1: "thumb", Thumb_2: "thumb, tip" };
 const partName = (b) => b === "weapon" ? "Weapon" : b === "weaponLeft" ? "Left weapon" : b.endsWith(".L") ? "Left " + PART[b.slice(0, -2)] : b.endsWith(".R") ? "Right " + PART[b.slice(0, -2)] : PART[b];
 
 // one character, and the whole picture
 const MAN = { suit: "jumpsuit", hat: null, smoke: "cigarette", gun: null, two: false, shoot: false, since: 0.01, fume: true, pose: "stand", aim: 0, parts: {}, guns: {}, limp: null, at: [0, 0, 0], turn: 0 };
 const START = { men: [MAN], who: 0, things: [], cam: { p: [2.75, 1.85, 4.87], t: [0, 1.12, 0], f: 30 }, bg: null, map: null, sky: null, night: false, sun: 0, bright: 1, rim: 0, size: 0 };
 // the maps there are, with a good place to stand and to look from
-const MAPS = { "pigfarm-00": { name: "Pig farm", at: [0, 0.12, 10] }, "adobe-00": { name: "Adobe", at: [11, 2.96, 18] }, "garden-00": { name: "Garden", at: [-3, 0.5, 0.5] }, "lostcity-00": { name: "Lost City", at: [-17, -9.26, -10] }, "autobahn-00": { name: "Autobahn", at: [7.5, 0.03, -17] }, "backrooms-00": { name: "Backrooms", at: [21.5, 0, -6.5] }, "aquatic-00": { name: "Aquatic", at: [7.5, 5.17, 11] }, "westvillage-04": { name: "West Village", at: [-13.5, -1.79, 14.5] } };
+const MAPS = { "pigfarm-00": { name: "Pig farm", at: [0, 0.12, 10] }, "adobe-00": { name: "Adobe", at: [11, 2.96, 18] }, "garden-00": { name: "Garden", at: [-3, 0.5, 0.5] }, "lostcity-00": { name: "Lost City", at: [-17, -9.26, -10] }, "autobahn-00": { name: "Autobahn", at: [7.5, 0.03, -17] }, "backrooms-00": { name: "Backrooms", at: [21.5, 0, -6.5] }, "aquatic-00": { name: "Aquatic", at: [7.5, 5.17, 11] }, "westvillage-04": { name: "West Village", at: [-13.5, -1.79, 14.5] }, "adobe-02": { name: "Adobe 2", at: [33.7, 36.72, 29.04] }, "arena-00": { name: "Arena", at: [-1.99, -0.16, 2.58] }, "barren-00": { name: "Barren", at: [105.46, 14.48, 12.46] }, "basket-00": { name: "Basket", at: [-10.24, -1.21, -0.85] }, "bazaar-00": { name: "Bazaar", at: [23.55, 11, 17.24] }, "bazaar-marketplace": { name: "Bazaar Marketplace", at: [-105.73, 40.39, -22.19] }, "chateaux-06-nograss": { name: "Chateaux", at: [14.68, 1.58, -7.22] }, "dragonfly-abduction": { name: "Dragonfly Abduction", at: [11.4, 7.82, 0] }, "dragonfly-crusher": { name: "Dragonfly Crusher", at: [-6, 0, -10] }, "dragonfly-fracture": { name: "Dragonfly Fracture", at: [11.9, 0, 6.94] }, "dragonfly-helicopter": { name: "Dragonfly Helicopter", at: [-20, 17.75, 1.6] }, "dragonfly-shrine": { name: "Dragonfly Shrine", at: [7.6, 4.21, 7.69] }, "dragonfly-streets": { name: "Dragonfly Streets", at: [0, -0.2, 3.6] }, "dragonfly-xanthate": { name: "Dragonfly Xanthate", at: [-5.25, 2, 7.75] }, "fortinayt-02": { name: "Fortinayt", at: [-18.18, 0, -2.46] }, "garden-02": { name: "Garden 2", at: [-24.94, 0, 2.99] }, "hinterland-00": { name: "Hinterland", at: [15.64, 1.38, 5.73] }, "hk-03": { name: "HK", at: [10.91, -0.06, -8.64] }, "ice-01": { name: "Ice", at: [-28.37, -10.73, 7.35] }, "impasse01": { name: "Impasse", at: [0.85, -0.16, 6.47] }, "neo-arena-00": { name: "Neo Arena", at: [0.41, 0, 11.44] }, "neo-arena-01": { name: "Neo Arena 1", at: [-3.63, 0.15, -14.63] }, "parking": { name: "Parking", at: [10.85, 0, -7.05] }, "plagetymoes-00": { name: "Plage Tymoes", at: [14.39, 3.56, 3.08] }, "jf-poolrooms-01": { name: "Poolrooms", at: [-1.56, 34.65, 17.82] }, "reeperbahn-00": { name: "Reeperbahn", at: [-2.51, -0.07, -15.79] }, "republic-00": { name: "Republic", at: [-11.04, 0, 4.66] }, "jf-space": { name: "Space", at: [3.77, 63.24, 77.78] }, "stlucia-00": { name: "St Lucia", at: [-2.1, 4.66, -0.19] }, "stadium-00": { name: "Stadium", at: [9.5, 2.83, 4.14] }, "thesameplace-00": { name: "The Same Place", at: [1.61, 0, -2.27] }, "valhalla-03": { name: "Valhalla", at: [-7.51, 0.25, -12.41] } };
 // skies to use without a map, by the map they come from
-const SKIES = { "jf-poolrooms-01": "Blue sky", "lostcity-00": "Cloudy", "westvillage-04": "Sunset", "bazaar-00": "Dark clouds", "pigfarm-00": "Overcast" };
+const SKIES = { "jf-poolrooms-01": "Blue sky", "lostcity-00": "Cloudy", "westvillage-04": "Sunset", "bazaar-00": "Dark clouds", "pigfarm-00": "Overcast", "sky-aboveday": "Above the clouds", "sky-peakclear": "Clear blue", "sky-epichigh": "Blue clouds", "sky-pink": "Pink", "sky-mammatussunset": "Golden clouds", "sky-deepstorm": "Red storm", "sky-skycross": "Yellow sunset", "sky-planet": "Planet", "sky-nebula": "Nebula", "sky-moonburst": "Moonlight", "sky-moonlow": "Blue night", "sky-skyglow": "Green night", "sky-stormymid": "Thunderclouds", "sky-horizonrich": "Sun rays", "sky-mammatusdark": "Cloud ceiling", "sky-warmrain": "Rain clouds", "sky-stormycumulus": "Beige clouds", "sky-cedar": "Pale green", "sky-snow": "Cold haze", "sky-cloudslayer": "Evening clouds" };
 const copy = (x) => JSON.parse(JSON.stringify(x));
-let s = copy(START), past = [], next = [], tab = "Character", part = "Outfit", picked = null, moving = false;
+let s = copy(START), past = [], next = [], tab = "Character", part = "Outfit", picked = null, moving = false, fingers = false;
 try { const old = JSON.parse(localStorage.poser || "{}"); s = { ...s, ...old }; if (!old.men) { const m = copy(MAN); for (const k in m) if (k in s) { m[k] = s[k]; delete s[k]; } s.men = [m]; } } catch { }
 // the character that is being changed: what is known about him, and his body
 const me = () => s.men[s.who], man = () => S.men[s.who];
@@ -168,7 +168,8 @@ function partAt(e) {
   if (up.includes(m.hold)) return { ...hit, part: "weapon" }; if (up.includes(m.hold2)) return { ...hit, part: "weaponLeft" }; if (up.includes(m.hat) || up.includes(m.smoke)) return { ...hit, part: "Head" };
   const a = h.object.geometry.attributes, i = h.face.a; let best = 0; for (let k = 1; k < 4; k++) if (a.skinWeight.getComponent(i, k) > a.skinWeight.getComponent(i, best)) best = k;
   const bone = h.object.skeleton.bones[a.skinIndex.getComponent(i, best)], name = Object.keys(m.bones).find((k) => m.bones[k] === bone);
-  return { ...hit, part: /^(Ring|Index|Thumb|Pinkie|Middle)/.test(name) ? "Wrist" + name.slice(-2) : name };
+  // with Fingers on, a finger joint can be turned by itself. Dragging him by a finger always takes the hand
+  const finger = /^(Ring|Index|Thumb|Pinkie|Middle)/.test(name); return { ...hit, part: finger ? "Wrist" + name.slice(-2) : name, finger: finger ? name : null };
 }
 // blood has no shape to hit, so a click close to its middle picks it
 const stain = (e) => { const b = canvas.getBoundingClientRect(); return tab !== "Add" ? -1 : s.things.findIndex((t, i) => { if (!blood(t.id)) return false; const p = S.things[i].g.getWorldPosition(new THREE.Vector3()).project(S.cam); return Math.hypot((p.x + 1) / 2 * b.width + b.left - e.clientX, (1 - p.y) / 2 * b.height + b.top - e.clientY) < 24; }); };
@@ -214,7 +215,7 @@ canvas.addEventListener("pointerup", (e) => {
   // blood comes out where he is hit, away from the body. A headshot goes every way, so that one is not turned
   if (tab === "Add" && t && blood(t.id)) { setThing(picked, { p: spot(h.at), q: blood(t.id).head ? [0, 0, 0, 1] : facing(h.n) }); return; }
   const other = h.who !== s.who; if (other) { pick(null); set({ who: h.who }); }
-  if (other && tab !== "Pose") show(); else { if (tab !== "Pose") { tab = "Pose"; show(); } pick(h.part); }
+  if (other && tab !== "Pose") show(); else { if (tab !== "Pose") { tab = "Pose"; show(); } pick(fingers && h.finger || h.part); }
 });
 const blood = (id) => S.data.blood.find((b) => b.id === id), facing = (n) => new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().lookAt(n, new THREE.Vector3(), new THREE.Vector3(0, 1, 0))).toArray();
 orbit.addEventListener("change", draw);
@@ -343,8 +344,10 @@ function poses() {
     out.push(box(el("button", { onclick: () => { const v = { ...me()[k] }; delete v[picked]; setMe({ [k]: v }); show(true); } }, "Put back")));
   }
   const grid = el("div", { className: "cards" });
-  for (const [id, p] of Object.entries(POSES)) { const c = el("canvas", { width: 144, height: 144 }), b = el("button", { className: me().pose === id && !me().limp ? "on" : "" }, c, p[0]); b.onclick = () => { const was = me().limp; falling = falling.filter((x) => x.man !== man()); setMe({ pose: id, parts: {}, guns: {}, limp: null }); if (was) return show(true); for (const x of grid.children) x.classList.toggle("on", x === b); }; b.dataset.id = id; grid.append(b); }
+  for (const [id, p] of Object.entries(POSES)) { const c = el("canvas", { width: 144, height: 144 }), b = el("button", { className: me().pose === id && !me().limp ? "on" : "" }, c, p[0]); b.onclick = () => { const was = me().limp || typeof picked === "string" && picked !== "man"; pick(null); falling = falling.filter((x) => x.man !== man()); setMe({ pose: id, parts: {}, guns: {}, limp: null }); if (was) return show(true); for (const x of grid.children) x.classList.toggle("on", x === b); }; b.dataset.id = id; grid.append(b); }
   const doll = el("input", { type: "checkbox", checked: !!me().limp }); doll.onchange = () => { pick(null); if (doll.checked) { const r = new Ragdoll(S.doll, man()); r.show(); setMe({ limp: r.read(), parts: {}, guns: {} }); if (!still) fall(); } else { falling = falling.filter((x) => x.man !== man()); setMe({ limp: null }); } show(true); };
+  const fing = el("input", { type: "checkbox", checked: fingers }); fing.onchange = () => { fingers = fing.checked; if (!fingers && /^(Ring|Index|Thumb|Pinkie|Middle)/.test(picked)) pick(null); };
+  out.push(el("label", { className: "switch" }, "Fingers", fing));
   out.push(el("label", { className: "switch" }, "Ragdoll", doll));
   if (me().limp) { const hold = el("input", { type: "checkbox", checked: still }); hold.onchange = () => { still = hold.checked; if (still) { lay(falling); falling = []; keepState(); } else fall(); }; out.push(el("label", { className: "switch" }, "Stay in the air", hold)); }
   else out.push(slide("Aim up and down", -80, 80, me().aim, (v, n) => setMe({ aim: v }, n))); out.push(grid);
@@ -373,19 +376,28 @@ function all() {
 const head = () => { man().fig.updateMatrixWorld(true); return man().bones.Head.getWorldPosition(new THREE.Vector3()).add(new THREE.Vector3(0, 0.16, 0)); };
 // how high he reaches, hat included
 const height = () => { const b = new THREE.Box3().setFromObject(man().hat); return Math.max(head().y + 0.25, b.isEmpty() ? 0 : b.max.y); };
+// what is searched for among the maps and skies, and which of the two shows all
+let seek = "", whole = {};
 function background() {
   const row = (list, is, done) => el("div", { className: "row even" }, ...list.map(([n, v]) => el("button", { className: is === v ? "on" : "", onclick: () => { done(v); show(true); } }, n)));
   const own = el("input", { type: "color", value: s.bg || "#7d8b6a", ariaLabel: "Color of the background" }); own.oninput = () => set({ bg: own.value }, "own color"); own.onchange = () => show(true);
   const put = (change) => { going = false; set({ bg: null, map: null, sky: null, ...change }); show(true); };
   const back = row([["See-through", null], ["Color", own.value]], s.map || s.sky ? "" : s.bg, (v) => put({ bg: v })); if (s.bg) back.append(own);
-  const cards = (list, is, end, go) => el("div", { className: "cards wide" }, ...list.map(([id, name]) => el("button", { className: is === id ? "on" : "", onclick: () => go(id) }, el("img", { src: `maps/${id}-small${end}.webp`, alt: "", loading: "lazy" }), name)));
+  // the first few, the one in use and a button for all of them. Searching looks through all
+  const lists = [], cards = (what, list, few, is, end, go) => {
+    const grid = el("div", { className: "cards wide" }), title = el("h2", {}, what), more = el("button", { className: "wide", onclick: () => { whole[what] = !whole[what]; fill(); } });
+    const fill = () => { const q = seek.trim().toLowerCase(), l = q ? list.filter(([id, name]) => (name + " " + id.replace(/-/g, " ")).toLowerCase().includes(q)) : whole[what] ? list : list.filter(([id], i) => i < few || id === is); more.textContent = whole[what] ? "Show fewer" : `All ${list.length} ${what.toLowerCase()}`; more.hidden = !!q; title.hidden = grid.hidden = !l.length;
+      grid.replaceChildren(...l.map(([id, name]) => el("button", { className: is === id ? "on" : "", onclick: () => go(id) }, el("img", { src: `maps/${id}-small${end}.webp`, alt: "", loading: "lazy" }), name))); };
+    fill(); lists.push(fill); return [title, grid, more];
+  };
+  const q = el("input", { className: "search", type: "search", placeholder: "Search maps and skies", value: seek }); q.oninput = () => { seek = q.value; for (const f of lists) f(); };
   const out = [el("h2", {}, "Light")]; if (!s.map) out.push(row([["Day", false], ["Night", true]], s.night, (v) => set({ night: v })));
   const lamps = [slide("Direction", -180, 180, s.sun, (v, n) => set({ sun: v }, n), 5), slide("Intensity", 0, 2, s.bright, (v, n) => set({ bright: v }, n), 0.05), slide("Rim light", 0, 2, s.rim, (v, n) => set({ rim: v }, n), 0.05)]; for (const l of lamps) l.addEventListener("change", () => show(true)); out.push(...lamps);
   if (s.sun || s.bright !== 1 || s.rim) out.push(el("button", { className: "wide", onclick: () => { set({ sun: 0, bright: 1, rim: 0 }); show(true); } }, "Put light back"));
-  out.push(el("h2", {}, "Background"), back, el("h2", {}, "Maps"));
+  out.push(el("h2", {}, "Background"), back);
   if (s.map) out.push(el("button", { className: "wide" + (going ? " on" : ""), onclick: () => { going = !going; pick(null); show(true); } }, "Stand somewhere else"));
-  out.push(cards(Object.entries(MAPS).map(([id, m]) => [id, m.name]), s.map?.id, "", (id) => put({ map: { id, at: MAPS[id].at } })));
-  if (S.packs) out.push(el("h2", {}, "Skies"), cards(Object.entries(SKIES), s.sky, "-sky", (id) => put({ sky: id })));
+  out.push(q, ...cards("Maps", Object.entries(MAPS).map(([id, m]) => [id, m.name]), 8, s.map?.id, "", (id) => put({ map: { id, at: MAPS[id].at } })));
+  if (S.packs) out.push(...cards("Skies", Object.entries(SKIES), 6, s.sky, "-sky", (id) => put({ sky: id })));
   return out;
 }
 function show(keep) {

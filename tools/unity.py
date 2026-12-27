@@ -34,8 +34,11 @@ class Bundle:
         for _ in range(n): U,C,F=struct.unpack('>IIH',m[q:q+10]); q+=10; s.blocks.append((raw,U,at,C,F&63)); raw+=U; at+=C
         n=struct.unpack('>I',m[q:q+4])[0]; q+=4; s.files={}
         for _ in range(n): a,b,_f=struct.unpack('>qqI',m[q:q+20]); q+=20; e=m.index(0,q); s.files[m[q:e].decode()]=(a,b); q=e+1
-        s.cache={}
+        s.cache={}; s.own=None
     def read(s,name,at=0,n=None):
+        if name=='unity default resources': # comes with Unity, next to the bundle
+            if not s.own: s.own=open(s.f.name.replace('data.unity3d','Resources/'+name),'rb').read()
+            return s.own[at:None if n is None else at+n]
         a,size=s.files[name]; n=size-at if n is None else n; a+=at; o=bytearray()
         lo,hi=0,len(s.blocks)
         while hi-lo>1:

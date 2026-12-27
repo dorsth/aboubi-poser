@@ -11,7 +11,7 @@ Pose Aboubi from STRAFTAT in your browser and save a PNG, for thumbnails and pro
 - **Shots:** muzzle flash and bullet trail of the game, at any moment after the shot.
 - **Pose:** the poses of the game, or turn each body part yourself. Ragdoll lets a character fall and be dragged around.
 - **Add:** pigs and barrels.
-- **Scene:** 8 maps of the game in 3D, a color or a see-through background, by day or night. Sliders turn the light, set how strong it is and add a rim light.
+- **Scene:** 40 maps of the game in 3D with a search field, a color or a see-through background, by day or night. Sliders turn the light, set how strong it is and add a rim light.
 - **Presets:** start from a ready made one or save your own in the browser.
 
 ## How to use
@@ -28,7 +28,7 @@ It needs internet, because three.js loads from jsDelivr.
 | Drag | Turns the camera |
 | Right drag | Moves the camera |
 | Scroll | Zooms |
-| Click a body part or weapon | Lets you turn it, in Pose |
+| Click a body part or weapon | Lets you turn it, in Pose. Picking a pose puts everything back, fingers too |
 | Drag a character or prop | Moves it, in Add and Scene |
 | Delete | Removes what you picked |
 | Ctrl+Z / Ctrl+Y | Undo / redo |
@@ -37,11 +37,22 @@ It needs internet, because three.js loads from jsDelivr.
 
 - The sky of each map is one color, there is no blood, and the cigar and pipe do not smoke. Those files come from store packs that are not free to share.
 - A few shots miss their smoke for the same reason.
-- Plants do not move, and there are no weapons on the spawn pads.
+- Plants do not move, there are no weapons on the spawn pads, and lamps that the game lights live are not drawn.
 
 ## Files
 
 - `site`: the page.
 - `tools`: the scripts that took the models, pictures, poses and maps from the game and its [public source](https://github.com/Lemaitre-Logiciels/STRAFTAT-Public).
+
+## Adding a map
+
+In `tools`, with the game installed (it does not have to run):
+
+1. `python scene.py <Map> <folder>` reads the map.
+2. `node lights.mjs <folder>/<Map>` makes pictures of its baked light.
+3. `python map.py <folder> <Map> "<Name>"` writes the files in `site/maps`.
+4. Add it to `MAPS` in `site/app.js` with a place to stand.
+
+Skies on their own: list them in `skies.json` and run `python skies.py ../site/maps`.
 
 Fan made. The models, textures, maps and animations belong to the makers of STRAFTAT.
