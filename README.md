@@ -12,7 +12,7 @@ Pose Aboubi from STRAFTAT in your browser and save a PNG, for thumbnails and pro
 - **Pose:** the poses of the game, or turn each body part yourself. Ragdoll lets a character fall and be dragged around.
 - **Add:** pigs and barrels.
 - **Scene:** 50 maps of the game in 3D with a search field, a color or a see-through background, by day or night. Sliders turn the light, set how strong it is and add a rim light. Fog can go over any map, with its own intensity and tone.
-- **Camera:** put it anywhere, or fly it around with Free cam.
+- **Camera:** put it anywhere, fly it around with Free cam, and save the spots you like as buttons.
 - **Presets:** start from a ready made one or save your own in the browser.
 - **Sizes:** 1280 × 720 up to 4K, square and tall too.
 
