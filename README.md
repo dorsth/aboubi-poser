@@ -13,6 +13,7 @@ Pose Aboubi from STRAFTAT in your browser and save a PNG, for thumbnails and pro
 - **Add:** pigs and barrels.
 - **Scene:** 50 maps of the game in 3D with a search field, a color or a see-through background, by day or night. Sliders turn the light, set how strong it is and add a rim light. Fog can go over any map, with its own intensity and tone.
 - **Presets:** start from a ready made one or save your own in the browser.
+- **Sizes:** 1280 × 720 up to 4K, square and tall too.
 
 ## How to use
 

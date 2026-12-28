@@ -7,7 +7,9 @@ const $ = (id) => document.getElementById(id), el = (tag, o = {}, ...kids) => { 
 const canvas = $("view"), frame = $("frame"), panel = $("panel"), touch = matchMedia("(pointer: coarse)").matches;
 const S = new Studio(canvas); S.r.setPixelRatio(1);
 
-const SIZES = [["1280 × 720", 1280, 720], ["1920 × 1080", 1920, 1080], ["1080 × 1080", 1080, 1080], ["1080 × 1920", 1080, 1920]];
+// a saved picture keeps the number of its size, so a new size goes at the end
+const SIZES = [["1280 × 720", 1280, 720], ["1920 × 1080", 1920, 1080], ["1080 × 1080", 1080, 1080], ["1080 × 1920", 1080, 1920], ["3840 × 2160", 3840, 2160], ["2160 × 3840", 2160, 3840]];
+const gl = S.r.getContext(), room = Math.min(S.r.capabilities.maxTextureSize, gl.getParameter(gl.MAX_RENDERBUFFER_SIZE), ...gl.getParameter(gl.MAX_VIEWPORT_DIMS)), fits = (i) => SIZES[i] && Math.max(...SIZES[i].slice(1)) <= room;
 // [name, body clip, moment in it, how he stands]
 const POSES = { stand: ["Stand", "idle", 0, "stand"], walk: ["Walk", "walk", 0.2, "stand"], run: ["Run", "run", 0.2, "stand"], jump: ["Jump", "jump", 0.89, "stand"], crouch: ["Crouch", "crouch", 0, "crouch"], sneak: ["Crouch walk", "crouchWalk", 0.2, "crouch"], slide: ["Slide", "slide", 0, "slide"],
   leanR: ["Lean right", "leanRight", 0, "stand"], leanL: ["Lean left", "leanLeft", 0, "stand"], leanRC: ["Low lean right", "leanRightCrouch", 0, "crouch"], leanLC: ["Low lean left", "leanLeftCrouch", 0, "crouch"], finger: ["Finger pistol", "idle", 0, "stand"] };
@@ -123,11 +125,18 @@ function fit() {
 }
 new ResizeObserver(() => { if (S.men.length) { fit(); S.draw(); draw(); } }).observe($("stage"));
 
+// one color all over
+const empty = () => { const g = el("canvas", { width: 64, height: 64 }).getContext("2d"); g.imageSmoothingQuality = "high"; g.drawImage(canvas, 0, 0, 64, 64); return new Uint32Array(g.getImageData(0, 0, 64, 64).data.buffer).every((x, _, all) => x === all[0]); };
+const tooBig = (i) => alert(`This device has no room for a picture of ${SIZES[i][0]}. Pick a smaller size.`);
 async function save() {
-  const [, w, h] = SIZES[s.size]; S.size(w, h); S.draw();
-  const blob = await new Promise((r) => canvas.toBlob(r, "image/png")); fit(); draw();
+  const i = s.size, [, w, h] = SIZES[i]; $("png").disabled = true; localStorage.poserSaving = i; S.size(w, h); S.draw();
+  // out of memory, the browser gives an error, a smaller picture or one with nothing on it
+  let whole = gl.getError() !== gl.OUT_OF_MEMORY && gl.drawingBufferWidth === w && gl.drawingBufferHeight === h; const bare = empty(), job = new Promise((r) => canvas.toBlob(r, "image/png"));
+  fit(); S.draw(); if (bare && !empty()) whole = false; draw();
+  const blob = await job; delete localStorage.poserSaving; $("png").disabled = false; if (!whole || !blob || gl.isContextLost()) return tooBig(i);
   const a = el("a", { href: URL.createObjectURL(blob), download: "aboubi.png" }); a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 10000);
 }
+canvas.addEventListener("webglcontextrestored", () => { fit(); draw(); });
 
 // ---- moving parts by hand
 // what can be picked: a body part, "weapon", "weaponLeft", "man" for all of him, or the number of a prop or blood
@@ -415,12 +424,12 @@ function show(keep) {
   panel.replaceChildren(...many, ...TABS[tab]()); panel.scrollTop = y;
 }
 for (const t of Object.keys(TABS)) $("tabs").append(el("button", { onclick: () => { tab = t; going = false; own = null; gone = null; if (picked !== null) pick(null); show(); } }, t));
-SIZES.forEach(([n], i) => $("size").append(el("option", { value: i }, n)));
+SIZES.forEach(([n], i) => { if (fits(i)) $("size").append(el("option", { value: i }, n)); });
 $("size").onchange = (e) => set({ size: +e.target.value }); $("png").onclick = save; $("undo").onclick = undo; $("redo").onclick = redo;
 addEventListener("keydown", (e) => {
   if (e.key === "Escape") pick(null); if (["Delete", "Backspace"].includes(e.key) && !/^(search|text)$/.test(e.target.type) && picked !== null && removable(picked)) { e.preventDefault(); remove(picked); } if (!(e.ctrlKey || e.metaKey) || e.target.type === "search") return; const k = e.key.toLowerCase();
   if (k === "z" && !e.shiftKey) { e.preventDefault(); undo(); } else if (k === "y" || k === "z") { e.preventDefault(); redo(); }
 });
 
-try { await S.load(); const known = (t) => blood(t.id) || S.data.props.some((p) => p.id === t.id); S.ready = (await fetch("presets.json").then((r) => r.json())).filter((p) => (p.s.things || []).every(known)); s.things = s.things.filter(known); if (!S.packs) s.sky = null; if (!s.men.every((m) => S.data.suits.some((x) => x.id === m.suit))) s = copy(START); s.size = SIZES[s.size] ? s.size : 0; for (const m of s.men) if (!POSES[m.pose]) m.pose = "stand"; hint(); show(); await apply(); shared().then(() => { if (tab === "Presets") show(true); }); }
+try { await S.load(); const known = (t) => blood(t.id) || S.data.props.some((p) => p.id === t.id); S.ready = (await fetch("presets.json").then((r) => r.json())).filter((p) => (p.s.things || []).every(known)); s.things = s.things.filter(known); if (!S.packs) s.sky = null; if (!s.men.every((m) => S.data.suits.some((x) => x.id === m.suit))) s = copy(START); s.size = fits(s.size) ? s.size : 0; for (const m of s.men) if (!POSES[m.pose]) m.pose = "stand"; hint(); show(); await apply(); if (localStorage.poserSaving) { const i = localStorage.poserSaving; delete localStorage.poserSaving; tooBig(i); } shared().then(() => { if (tab === "Presets") show(true); }); }
 catch (e) { $("wait").textContent = "It did not load. Check the connection and reload."; console.error(e); }
