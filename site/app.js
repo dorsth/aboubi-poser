@@ -96,6 +96,7 @@ async function apply() {
   const jobs = [...s.men.flatMap((m, i) => dress(m, S.men[i])), S.stuff(s.things)];
   if (picked !== null) pick(pickable(picked) ? picked : null, true);
   $("undo").disabled = !past.length; $("redo").disabled = !next.length; $("size").value = s.size;
+  if (s.size !== fitted) fit();
   keepState(); draw();
   try { await Promise.all(jobs); if (now === turn) { s.men.forEach((m, i) => stance(m, S.men[i])); $("wait").textContent = "Loading"; $("wait").hidden = true; } }
   catch (e) { if (now === turn) $("wait").textContent = "Something did not load. Check the connection and reload."; console.error(e); }
@@ -114,8 +115,9 @@ function step(from, to) { if (!from.length) return; lay(falling); falling = []; 
 const undo = () => step(past, next), redo = () => step(next, past);
 
 // ---- size of the picture on the page
+let fitted = null;   // the size that is on screen
 function fit() {
-  const [, w, h] = SIZES[s.size], b = $("stage"); document.body.style.setProperty("--tall", h / w); const c = getComputedStyle(b), W = b.clientWidth - parseFloat(c.paddingLeft) - parseFloat(c.paddingRight), H = b.clientHeight - parseFloat(c.paddingTop) - parseFloat(c.paddingBottom);
+  fitted = s.size; const [, w, h] = SIZES[s.size], b = $("stage"); document.body.style.setProperty("--tall", h / w); const c = getComputedStyle(b), W = b.clientWidth - parseFloat(c.paddingLeft) - parseFloat(c.paddingRight), H = b.clientHeight - parseFloat(c.paddingTop) - parseFloat(c.paddingBottom);
   const k = Math.min(W / w, H / h), d = Math.min(devicePixelRatio, 2), x = Math.max(1, Math.round(w * k)), y = Math.max(1, Math.round(h * k));
   canvas.style.width = x + "px"; canvas.style.height = y + "px"; S.size(Math.round(x * d), Math.round(y * d));
 }
