@@ -27,8 +27,9 @@ It needs internet, because three.js loads from jsDelivr.
 | Control | Does |
 |---|---|
 | Drag | Turns the camera |
-| Right drag | Moves the camera |
-| Scroll | Zooms |
+| Right drag, or two fingers | Moves the camera |
+| Double click | Turns the camera around that spot: a character, a prop or a place on the map |
+| Scroll, or pinch | Zooms |
 | Click a body part or weapon | Lets you turn it, in Pose. Picking a pose puts everything back, fingers too |
 | Drag a character or prop | Moves it, in Add and Scene |
 | Delete | Removes what you picked |

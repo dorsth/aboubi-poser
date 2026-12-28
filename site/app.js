@@ -177,7 +177,7 @@ function partAt(e) {
   const b = canvas.getBoundingClientRect(); ray.setFromCamera(new THREE.Vector2((e.clientX - b.left) / b.width * 2 - 1, 1 - (e.clientY - b.top) / b.height * 2), S.cam);
   S.scene.updateMatrixWorld(true); for (const m of S.men) for (const x of [...m.bodyMesh.suit, ...m.bodyMesh.skin]) x.boundingSphere = null;
   const h = ray.intersectObjects([...S.men.map((m) => m.fig), ...S.things.filter((t) => !t.blood).map((t) => t.g)], true).filter((x) => { for (let o = x.object; o; o = o.parent) if (!o.visible) return false; return true; })[0]; if (!h) return null;
-  const up = []; for (let o = h.object; o; o = o.parent) up.push(o); const thing = S.things.findIndex((t) => up.includes(t.g)); if (thing >= 0) return { thing };
+  const up = []; for (let o = h.object; o; o = o.parent) up.push(o); const thing = S.things.findIndex((t) => up.includes(t.g)); if (thing >= 0) return { thing, at: h.point };
   const who = S.men.findIndex((m) => up.includes(m.fig)), m = S.men[who], [A, B, C] = [h.face.a, h.face.b, h.face.c].map((i) => h.object.getVertexPosition(i, new THREE.Vector3()).applyMatrix4(h.object.matrixWorld)), n = B.sub(A).cross(C.sub(A)).normalize(), hit = { who, at: h.point, n };
   if (up.includes(m.hold)) return { ...hit, part: "weapon" }; if (up.includes(m.hold2)) return { ...hit, part: "weaponLeft" }; if (up.includes(m.hat) || up.includes(m.smoke)) return { ...hit, part: "Head" };
   const a = h.object.geometry.attributes, i = h.face.a; let best = 0; for (let k = 1; k < 4; k++) if (a.skinWeight.getComponent(i, k) > a.skinWeight.getComponent(i, best)) best = k;
@@ -190,6 +190,22 @@ const stain = (e) => { const b = canvas.getBoundingClientRect(); return tab !== 
 // on a map: the next click is the place to stand
 let going = false;
 const groundAt = (e) => { aim(e.clientX, e.clientY); return ray.intersectObjects(S.map.walls)[0]?.point; };
+// a double click or double tap: the camera turns to that spot and goes around it from then on. What the first click opened or picked is put back
+let tapped = null;
+const near = (e) => tapped && Math.hypot(e.clientX - tapped.x, e.clientY - tapped.y) < (e.pointerType === "mouse" ? 6 : 24);
+frame.addEventListener("pointermove", (e) => { if (!near(e)) tapped = null; }, true);
+frame.addEventListener("pointerdown", (e) => {
+  const was = near(e) && e.timeStamp - tapped.time < 350 ? tapped : null; tapped = null;
+  if (!e.isPrimary || e.button || going || typeof picked === "number" && blood(s.things[picked].id)) return;
+  if (!was || !focus(e)) { tapped = { x: e.clientX, y: e.clientY, time: e.timeStamp, tab, picked, moving, who: s.who, down: panel.scrollTop }; return; }
+  e.stopImmediatePropagation(); tab = was.tab; moving = was.moving; pick(was.who === s.who && was.picked !== null && pickable(was.picked) ? was.picked : null, true); show(); panel.scrollTop = was.down;
+}, true);
+function focus(e) {
+  const eye = S.cam.position, spot = [partAt(e)?.at, S.map && groundAt(e)].filter(Boolean).sort((a, b) => a.distanceTo(eye) - b.distanceTo(eye))[0]; if (!spot) return false;
+  // a little before the spot, or the wall it is on would count as in the way. Only what is too far off brings the camera closer
+  const way = spot.clone().sub(eye), t = spot.addScaledVector(way.normalize(), -0.05), p = t.clone().addScaledVector(way, -Math.min(orbit.maxDistance, t.distanceTo(eye)));
+  set({ cam: { ...s.cam, t: t.toArray(), p: p.toArray() } }); return true;
+}
 // a ragdoll is pulled along by the part that is held
 let held = null;
 const pulled = (e) => { const b = canvas.getBoundingClientRect(); ray.setFromCamera(new THREE.Vector2((e.clientX - b.left) / b.width * 2 - 1, 1 - (e.clientY - b.top) / b.height * 2), S.cam); const p = ray.ray.intersectPlane(held.plane, new THREE.Vector3()); if (p) { p.y = Math.max(p.y, S.ground(p.x, p.z, p.y + 1) + 0.02); held.r.hand.to.copy(p); } };
@@ -204,6 +220,8 @@ for (const n of ["pointerup", "pointercancel"]) frame.addEventListener(n, (e) =>
 let carried = null;
 const aim = (x, y) => { const b = canvas.getBoundingClientRect(); ray.setFromCamera(new THREE.Vector2((x - b.left) / b.width * 2 - 1, 1 - (y - b.top) / b.height * 2), S.cam); };
 frame.addEventListener("pointerdown", (e) => {
+  // a second finger before the first one moved: they are there for the camera, so it gets the first one too. With button 1 nothing else takes it
+  if (carried && !carried.on && !e.isPrimary && !e.button) { canvas.dispatchEvent(new PointerEvent("pointerdown", { pointerId: carried.id, pointerType: "touch", button: 1, clientX: carried.x, clientY: carried.y })); carried = null; return; }
   if (held || carried || going || e.button || !["Add", "Scene"].includes(tab) || (typeof picked === "number" && blood(s.things[picked].id))) return;
   if (picked !== null) { gizmo.pointerHover(gizmo._getPointer(e)); if (gizmo.axis) return; }
   const h = partAt(e); if (!h) return; const o = h.thing >= 0 ? S.things[h.thing].g : S.men[h.who].fig, b = canvas.getBoundingClientRect(), f = o.position.clone().project(S.cam);
@@ -219,7 +237,7 @@ for (const n of ["pointerup", "pointercancel"]) frame.addEventListener(n, (e) =>
   if (!c.on) { const red = stain(e); if (red >= 0) { moving = true; return pick(red); } if (c.h.who >= 0 && c.h.who !== s.who) set({ who: c.h.who }); tab = "Add"; moving = true; pick(c.h.thing >= 0 ? c.h.thing : "man"); } else if (c.h.who >= 0 && me().limp && !still) fall(); else show(true);
 });
 let down = null;
-canvas.addEventListener("pointerdown", (e) => { down = gizmo.axis ? null : [e.clientX, e.clientY]; });
+canvas.addEventListener("pointerdown", (e) => { down = gizmo.axis || !e.isPrimary ? null : [e.clientX, e.clientY]; });
 canvas.addEventListener("pointerup", (e) => {
   if (!down || Math.hypot(e.clientX - down[0], e.clientY - down[1]) > 5) return; down = null;
   if (going) { going = false; hint(); const p = groundAt(e); if (p) set({ map: { ...s.map, at: p.add(S.map.at).toArray() } }); show(true); return; }
@@ -235,7 +253,7 @@ const blood = (id) => S.data.blood.find((b) => b.id === id), facing = (n) => new
 orbit.addEventListener("change", draw);
 orbit.addEventListener("end", () => { const p = S.cam.position.toArray(), t = orbit.target.toArray(); if (p.some((x, i) => Math.abs(x - s.cam.p[i]) > 1e-4) || t.some((x, i) => Math.abs(x - s.cam.t[i]) > 1e-4)) set({ cam: { ...s.cam, p, t } }, "orbit"); });
 const nameOf = (n) => typeof n === "number" ? (blood(s.things[n].id) || S.data.props.find((p) => p.id === s.things[n].id)).name : n === "man" ? "Character " + (s.who + 1) : partName(n);
-const hint = () => { $("hint").textContent = going ? `${touch ? "Tap" : "Click"} where to stand` : picked === null && s.men.some((m) => m.limp) && tab !== "Add" ? "Drag him by any part" : picked !== null ? typeof picked === "number" && blood(s.things[picked].id) ? `${touch ? "Tap" : "Click"} where he is hit, or drag the ${moving ? "arrows" : "rings"}` : `Drag ${gizmo.mode === "translate" ? "the arrows to move" : "the rings to turn"} ${picked === "man" ? "" : "the "}${nameOf(picked).toLowerCase()}` : ["Add", "Scene"].includes(tab) ? "Drag a character to move it" : touch ? "Tap a body part to turn it. Pinch to zoom" : innerWidth < 600 ? "Click a body part to turn it. Scroll to zoom" : "Click a body part to turn it. Drag to turn the camera, scroll to zoom, right drag to move"; };
+const hint = () => { $("hint").textContent = going ? `${touch ? "Tap" : "Click"} where to stand` : picked === null && s.men.some((m) => m.limp) && tab !== "Add" ? "Drag him by any part" : picked !== null ? typeof picked === "number" && blood(s.things[picked].id) ? `${touch ? "Tap" : "Click"} where he is hit, or drag the ${moving ? "arrows" : "rings"}` : `Drag ${gizmo.mode === "translate" ? "the arrows to move" : "the rings to turn"} ${picked === "man" ? "" : "the "}${nameOf(picked).toLowerCase()}` : ["Add", "Scene"].includes(tab) ? touch ? "Drag a character. Two fingers move the camera" : innerWidth < 600 ? "Drag a character. Right drag moves the camera" : "Drag a character to move it. Right drag to move the camera, scroll to zoom" : touch ? "Tap a body part to turn it. Pinch to zoom" : innerWidth < 600 ? "Click a body part to turn it. Scroll to zoom" : "Click a body part to turn it. Drag to turn the camera, scroll to zoom, right drag to move"; };
 
 // ---- the panel
 const TABS = {
@@ -376,11 +394,15 @@ function thumbs(grid) {
   for (const c of grid.children) { stance({ ...m, limp: null, pose: c.dataset.id }); S.draw(); c.querySelector("canvas").getContext("2d").drawImage(canvas, 0, 0); }
   [b.tweak, b.gunTweak] = t; for (const x of others) x.visible = true; back(); seat(b, m); stance();
 }
-// on a map the camera stops at a wall
-const free = (t, p) => { if (!S.map) return p.toArray(); const way = p.clone().sub(t), far = way.length(); ray.set(t, way.normalize()); const h = ray.intersectObjects(S.map.walls)[0]; return h && h.distance < far ? t.clone().addScaledVector(way, Math.max(0.5, h.distance - 0.3)).toArray() : p.toArray(); };
+// on a map the camera stops at a wall. When it turns around a spot on that wall or the ground, it goes along it instead
+const free = (t, p, slid) => {
+  if (!S.map) return p.toArray(); const way = p.clone().sub(t), far = way.length(); ray.set(t, way.normalize()); const h = ray.intersectObjects(S.map.walls)[0]; if (!h || h.distance >= far) return p.toArray();
+  if (h.distance < 0.5 && !slid) { const n = h.face.normal.clone(); if (n.dot(way) > 0) n.negate(); return free(t, p.clone().addScaledVector(n, 0.3 - p.clone().sub(h.point).dot(n)), true); }
+  return t.clone().addScaledVector(way, Math.max(0.5, h.distance - 0.3)).toArray();
+};
 function camera() {
   const look = (yaw, up, close) => { const a = yaw * Math.PI / 180, b = up * Math.PI / 180, top = height(), low = man().fig.position.y, t = close ? head() : new THREE.Vector3(me().at[0], (low + top) / 2, me().at[2]), d = (close ? 0.62 : (top - low) / 2 + 0.25) / Math.min(1, SIZES[s.size][1] / SIZES[s.size][2] * 1.25) / Math.tan(s.cam.f * Math.PI / 360); set({ cam: { ...s.cam, t: t.toArray(), p: free(t, new THREE.Vector3(t.x + Math.sin(a) * Math.cos(b) * d, t.y + Math.sin(b) * d, t.z + Math.cos(a) * Math.cos(b) * d)) } }); };
-  return [el("h2", {}, "Camera"), el("div", { className: "row even" }, ...Object.entries(VIEWS).map(([n, v]) => el("button", { onclick: () => look(...v) }, n)), ...(s.men.length + s.things.length > 1 ? [el("button", { onclick: all }, "All")] : []))];
+  return [el("h2", {}, "Camera"), el("div", { className: "row even" }, ...Object.entries(VIEWS).map(([n, v]) => el("button", { onclick: () => look(...v) }, n)), ...(s.men.length + s.things.length > 1 ? [el("button", { onclick: all }, "All")] : [])), el("p", {}, `Double ${touch ? "tap" : "click"} anything to turn around it`)];
 }
 // the camera keeps its side and steps back until all of it fits
 function all() {

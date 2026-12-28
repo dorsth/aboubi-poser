@@ -40,7 +40,7 @@ main { display: grid; grid-template: 1fr / 100px 368px 1fr; height: 100dvh; }
 #panel > * { margin: 0; }
 #panel > * + *, .top > * + * { margin-top: 8px; }
 #panel > * + h2 { margin-top: 24px; }
-h2 { font-size: 14px; font-weight: 400; color: #9a9a9a; }
+h2, #panel > p { font-size: 14px; font-weight: 400; color: #9a9a9a; }
 #panel > .top { position: sticky; top: -12px; z-index: 1; background: #212121; margin-top: 0; padding: 8px 0; }
 #panel > .top:first-child { margin-top: -12px; padding-top: 12px; }
 #panel > .top + * { margin-top: 0; }
