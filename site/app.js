@@ -38,9 +38,9 @@ const gizmo = new TransformControls(S.cam, canvas), over = new THREE.Scene(); ov
 let asked = false, last = 0;
 const draw = () => { if (!asked && S.men.length) { asked = true; requestAnimationFrame(paint); } };
 function paint(t) {
-  asked = false; const runs = smokes() || falling.length, dt = Math.min(0.05, (t - last) / 1000); if (runs) S.time += dt; last = t;
+  asked = false; const runs = smokes() || falling.length, dt = Math.min(0.05, (t - last) / 1000); if (runs) S.time += dt; last = t; if (flying()) soar(dt);
   if (falling.length) { const done = falling.filter((r) => r.step(dt)); if (done.length) { falling = falling.filter((r) => !done.includes(r)); lay(done); keepState(); } }
-  S.draw(); if (picked !== null) S.r.render(over, S.cam); overIt(); if (runs && !document.hidden) draw();
+  S.draw(); if (picked !== null) S.r.render(over, S.cam); overIt(); if ((runs || flying()) && !document.hidden) draw();
 }
 document.addEventListener("visibilitychange", draw);
 const smokes = () => s.men.some((m) => m.fume && item(m.smoke)?.smoke);
@@ -200,8 +200,9 @@ frame.addEventListener("pointerdown", (e) => {
   if (!was || !focus(e)) { tapped = { x: e.clientX, y: e.clientY, time: e.timeStamp, tab, picked, moving, who: s.who, down: panel.scrollTop }; return; }
   e.stopImmediatePropagation(); tab = was.tab; moving = was.moving; pick(was.who === s.who && was.picked !== null && pickable(was.picked) ? was.picked : null, true); show(); panel.scrollTop = was.down;
 }, true);
+const spotAt = (e) => [partAt(e)?.at, S.map && groundAt(e)].filter(Boolean).sort((a, b) => a.distanceTo(S.cam.position) - b.distanceTo(S.cam.position))[0];
 function focus(e) {
-  const eye = S.cam.position, spot = [partAt(e)?.at, S.map && groundAt(e)].filter(Boolean).sort((a, b) => a.distanceTo(eye) - b.distanceTo(eye))[0]; if (!spot) return false;
+  const eye = S.cam.position, spot = spotAt(e); if (!spot) return false;
   // a little before the spot, or the wall it is on would count as in the way. Only what is too far off brings the camera closer
   const way = spot.clone().sub(eye), t = spot.addScaledVector(way.normalize(), -0.05), p = t.clone().addScaledVector(way, -Math.min(orbit.maxDistance, t.distanceTo(eye)));
   set({ cam: { ...s.cam, t: t.toArray(), p: p.toArray() } }); return true;
@@ -251,9 +252,37 @@ canvas.addEventListener("pointerup", (e) => {
 });
 const blood = (id) => S.data.blood.find((b) => b.id === id), facing = (n) => new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().lookAt(n, new THREE.Vector3(), new THREE.Vector3(0, 1, 0))).toArray();
 orbit.addEventListener("change", draw);
-orbit.addEventListener("end", () => { const p = S.cam.position.toArray(), t = orbit.target.toArray(); if (p.some((x, i) => Math.abs(x - s.cam.p[i]) > 1e-4) || t.some((x, i) => Math.abs(x - s.cam.t[i]) > 1e-4)) set({ cam: { ...s.cam, p, t } }, "orbit"); });
+// the camera was moved by hand: where it is now is kept
+const moved = () => { if (flew) ahead(); const p = S.cam.position.toArray(), t = orbit.target.toArray(); if (p.some((x, i) => Math.abs(x - s.cam.p[i]) > 1e-4) || t.some((x, i) => Math.abs(x - s.cam.t[i]) > 1e-4)) set({ cam: { ...s.cam, p, t } }, "orbit"); };
+orbit.addEventListener("end", moved);
+// ---- free cam: the keys fly, dragging looks around from where the camera is
+let fly = false, flew = false, fast = false, looking = null; const keys = new Set(), speed = new THREE.Vector3(), flying = () => keys.size > 0 || speed.lengthSq() > 0;
+function freeCam(on) { fly = on; keys.clear(); orbit.mouseButtons.LEFT = on ? null : THREE.MOUSE.ROTATE; orbit.touches.ONE = on ? null : THREE.TOUCH.ROTATE; hint(); }
+function soar(dt) {
+  const k = (a, b) => keys.has("Key" + a) - keys.has("Key" + b), way = new THREE.Vector3(k("D", "A"), 0, k("S", "W")).applyQuaternion(S.cam.quaternion); way.y += k("E", "Q");
+  speed.lerp(way.normalize().multiplyScalar(fast ? 12 : 4), 1 - Math.exp(-10 * dt)); if (!keys.size && speed.length() < 0.05) { speed.set(0, 0, 0); return moved(); }
+  flew = true; for (const v of [S.cam.position, orbit.target]) v.addScaledVector(speed, dt); orbit.update();
+}
+// what the camera looks at now is what it zooms to, and turns around once free cam is off
+function ahead() {
+  flew = false; S.cam.updateMatrixWorld(); const b = canvas.getBoundingClientRect(), eye = S.cam.position, spot = spotAt({ clientX: b.left + b.width / 2, clientY: b.top + b.height / 2 });
+  orbit.target.copy(eye).addScaledVector(S.cam.getWorldDirection(new THREE.Vector3()), spot ? Math.min(orbit.maxDistance, Math.max(0.5, spot.distanceTo(eye) - 0.05)) : 5);
+}
+orbit.addEventListener("start", () => { flew = fly; });
+canvas.addEventListener("pointerdown", (e) => { looking = fly && !gizmo.axis && e.isPrimary && !e.button ? { id: e.pointerId, x: e.clientX, y: e.clientY } : null; });
+canvas.addEventListener("pointermove", (e) => {
+  if (looking?.id !== e.pointerId) return; const k = Math.PI / 2 / canvas.clientHeight, way = orbit.target.clone().sub(S.cam.position), a = new THREE.Spherical().setFromVector3(way);
+  a.theta -= (e.clientX - looking.x) * k; a.phi = Math.min(3.1, Math.max(0.04, a.phi + (e.clientY - looking.y) * k)); looking.x = e.clientX; looking.y = e.clientY;
+  flew = true; orbit.target.copy(S.cam.position).add(way.setFromSpherical(a)); orbit.update();
+});
+for (const n of ["pointerup", "pointercancel"]) canvas.addEventListener(n, () => { looking = null; });
+addEventListener("keydown", (e) => {
+  fast = e.shiftKey; if (!fly || e.ctrlKey || e.metaKey || e.altKey || /^(search|text)$/.test(e.target.type) || !/^Key[WASDQE]$/.test(e.code)) return;
+  e.preventDefault(); if (!flying()) last = performance.now(); keys.add(e.code); draw();
+});
+addEventListener("keyup", (e) => { fast = e.shiftKey; keys.delete(e.code); }); addEventListener("blur", () => keys.clear());
 const nameOf = (n) => typeof n === "number" ? (blood(s.things[n].id) || S.data.props.find((p) => p.id === s.things[n].id)).name : n === "man" ? "Character " + (s.who + 1) : partName(n);
-const hint = () => { $("hint").textContent = going ? `${touch ? "Tap" : "Click"} where to stand` : picked === null && s.men.some((m) => m.limp) && tab !== "Add" ? "Drag him by any part" : picked !== null ? typeof picked === "number" && blood(s.things[picked].id) ? `${touch ? "Tap" : "Click"} where he is hit, or drag the ${moving ? "arrows" : "rings"}` : `Drag ${gizmo.mode === "translate" ? "the arrows to move" : "the rings to turn"} ${picked === "man" ? "" : "the "}${nameOf(picked).toLowerCase()}` : ["Add", "Scene"].includes(tab) ? touch ? "Drag a character. Two fingers move the camera" : innerWidth < 600 ? "Drag a character. Right drag moves the camera" : "Drag a character to move it. Right drag to move the camera, scroll to zoom" : touch ? "Tap a body part to turn it. Pinch to zoom" : innerWidth < 600 ? "Click a body part to turn it. Scroll to zoom" : "Click a body part to turn it. Drag to turn the camera, scroll to zoom, right drag to move"; };
+const hint = () => { $("hint").textContent = going ? `${touch ? "Tap" : "Click"} where to stand` : picked === null && s.men.some((m) => m.limp) && tab !== "Add" ? "Drag him by any part" : picked !== null ? typeof picked === "number" && blood(s.things[picked].id) ? `${touch ? "Tap" : "Click"} where he is hit, or drag the ${moving ? "arrows" : "rings"}` : `Drag ${gizmo.mode === "translate" ? "the arrows to move" : "the rings to turn"} ${picked === "man" ? "" : "the "}${nameOf(picked).toLowerCase()}` : fly ? touch ? "Drag to look around. Two fingers move the camera" : innerWidth < 600 ? "WASD to fly, drag to look around" : "WASD to fly, E and Q for up and down, shift for faster. Drag to look around" : ["Add", "Scene"].includes(tab) ? touch ? "Drag a character. Two fingers move the camera" : innerWidth < 600 ? "Drag a character. Right drag moves the camera" : "Drag a character to move it. Right drag to move the camera, scroll to zoom" : touch ? "Tap a body part to turn it. Pinch to zoom" : innerWidth < 600 ? "Click a body part to turn it. Scroll to zoom" : "Click a body part to turn it. Drag to turn the camera, scroll to zoom, right drag to move"; };
 
 // ---- the panel
 const TABS = {
@@ -402,7 +431,8 @@ const free = (t, p, slid) => {
 };
 function camera() {
   const look = (yaw, up, close) => { const a = yaw * Math.PI / 180, b = up * Math.PI / 180, top = height(), low = man().fig.position.y, t = close ? head() : new THREE.Vector3(me().at[0], (low + top) / 2, me().at[2]), d = (close ? 0.62 : (top - low) / 2 + 0.25) / Math.min(1, SIZES[s.size][1] / SIZES[s.size][2] * 1.25) / Math.tan(s.cam.f * Math.PI / 360); set({ cam: { ...s.cam, t: t.toArray(), p: free(t, new THREE.Vector3(t.x + Math.sin(a) * Math.cos(b) * d, t.y + Math.sin(b) * d, t.z + Math.cos(a) * Math.cos(b) * d)) } }); };
-  return [el("h2", {}, "Camera"), el("div", { className: "row even" }, ...Object.entries(VIEWS).map(([n, v]) => el("button", { onclick: () => look(...v) }, n)), ...(s.men.length + s.things.length > 1 ? [el("button", { onclick: all }, "All")] : [])), el("p", {}, `Double ${touch ? "tap" : "click"} anything to turn around it`)];
+  const wings = el("input", { type: "checkbox", checked: fly }); wings.onchange = () => freeCam(wings.checked);
+  return [el("h2", {}, "Camera"), el("div", { className: "row even" }, ...Object.entries(VIEWS).map(([n, v]) => el("button", { onclick: () => look(...v) }, n)), ...(s.men.length + s.things.length > 1 ? [el("button", { onclick: all }, "All")] : [])), el("label", { className: "switch" }, "Free cam", wings), el("p", {}, `Double ${touch ? "tap" : "click"} anything to turn around it`)];
 }
 // the camera keeps its side and steps back until all of it fits
 function all() {

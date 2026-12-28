@@ -12,6 +12,7 @@ Pose Aboubi from STRAFTAT in your browser and save a PNG, for thumbnails and pro
 - **Pose:** the poses of the game, or turn each body part yourself. Ragdoll lets a character fall and be dragged around.
 - **Add:** pigs and barrels.
 - **Scene:** 50 maps of the game in 3D with a search field, a color or a see-through background, by day or night. Sliders turn the light, set how strong it is and add a rim light. Fog can go over any map, with its own intensity and tone.
+- **Camera:** put it anywhere, or fly it around with Free cam.
 - **Presets:** start from a ready made one or save your own in the browser.
 - **Sizes:** 1280 × 720 up to 4K, square and tall too.
 
@@ -30,6 +31,7 @@ It needs internet, because three.js loads from jsDelivr.
 | Right drag, or two fingers | Moves the camera |
 | Double click | Turns the camera around that spot: a character, a prop or a place on the map |
 | Scroll, or pinch | Zooms |
+| W A S D, E and Q | Fly the camera, E is up and Q is down. Shift is faster. Turn on Free cam in Scene first, then a drag looks around |
 | Click a body part or weapon | Lets you turn it, in Pose. Picking a pose puts everything back, fingers too |
 | Drag a character or prop | Moves it, in Add and Scene |
 | Delete | Removes what you picked |
